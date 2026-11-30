@@ -56,6 +56,16 @@ OPENAI_COMPATIBLE_MODEL=gpt-4o-mini
 OPENAI_COMPATIBLE_TIMEOUT_MS=15000
 ```
 
+### Option D — Local / Self-Hosted Ollama (`TRANSLATION_PROVIDER=ollama`)
+Run a local model (e.g., `ollama pull qwen2.5:7b`) with zero API keys required:
+```env
+TRANSLATION_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen2.5:7b
+OLLAMA_TIMEOUT_MS=30000
+```
+*(Set `OLLAMA_API_KEY` only if connecting to a remote Ollama server requiring Bearer auth.)*
+
 ---
 
 ## 3. Run the Backend & Send a Test Request

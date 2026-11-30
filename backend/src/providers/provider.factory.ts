@@ -1,6 +1,7 @@
 import type { AppConfig } from "../config/env.js";
 import { GeminiTranslationProvider, type FetchLike } from "./gemini-translation.provider.js";
 import { MockTranslationProvider } from "./mock-translation.provider.js";
+import { OllamaTranslationProvider } from "./ollama-translation.provider.js";
 import { OpenAICompatibleTranslationProvider } from "./openai-compatible-translation.provider.js";
 import type { TranslationProvider } from "./translation-provider.interface.js";
 import { UnavailableTranslationProvider } from "./unavailable-translation.provider.js";
@@ -39,6 +40,16 @@ export function createTranslationProvider(
         baseUrl: config.OPENAI_COMPATIBLE_BASE_URL,
         model: config.OPENAI_COMPATIBLE_MODEL,
         maxOutputTokens: config.OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS,
+        retryPolicy,
+        fetchFn: deps.fetchFn,
+      });
+
+    case "ollama":
+      return new OllamaTranslationProvider({
+        baseUrl: config.OLLAMA_BASE_URL,
+        model: config.OLLAMA_MODEL,
+        apiKey: config.OLLAMA_API_KEY,
+        maxOutputTokens: config.OLLAMA_MAX_OUTPUT_TOKENS,
         retryPolicy,
         fetchFn: deps.fetchFn,
       });

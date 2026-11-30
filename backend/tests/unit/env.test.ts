@@ -147,4 +147,24 @@ describe("loadConfig (environment validation)", () => {
     expect(validOpenAI.TRANSLATION_PROVIDER).toBe("openai-compatible");
     expect(validOpenAI.OPENAI_COMPATIBLE_BASE_URL).toBe("https://api.openai.com/v1");
   });
+
+  it("validates Ollama provider requirements (model required, API key optional for local Ollama)", () => {
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "ollama",
+      })
+    ).toThrow(/OLLAMA_MODEL is required/);
+
+    const localOllama = loadConfig({
+      NODE_ENV: "development",
+      TRANSLATION_PROVIDER: "ollama",
+      OLLAMA_MODEL: "qwen2.5:7b",
+    });
+    expect(localOllama.TRANSLATION_PROVIDER).toBe("ollama");
+    expect(localOllama.OLLAMA_BASE_URL).toBe("http://127.0.0.1:11434");
+    expect(localOllama.OLLAMA_MODEL).toBe("qwen2.5:7b");
+    expect(localOllama.OLLAMA_API_KEY).toBe("");
+    expect(localOllama.OLLAMA_TIMEOUT_MS).toBe(30000);
+  });
 });

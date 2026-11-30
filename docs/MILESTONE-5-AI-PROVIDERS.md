@@ -16,6 +16,9 @@ All providers implement the provider-independent `TranslationProvider` interface
   - Calls `POST <OPENAI_COMPATIBLE_BASE_URL>/chat/completions` with `Authorization: Bearer <OPENAI_COMPATIBLE_API_KEY>`.
   - Uses only the common Chat Completions subset (`model`, `messages`, `temperature: 0.2`, `max_tokens`) for broad compatibility across OpenAI, DeepSeek, OpenRouter, Groq, Together, and self-hosted gateways.
   - Handles both string and array-part `choices[0].message.content` formats and extracts optional non-sensitive `usage` counts.
+- **`OllamaTranslationProvider`** (`backend/src/providers/ollama-translation.provider.ts`):
+  - Calls `POST <OLLAMA_BASE_URL>/api/chat` (`stream: false`, `options: { temperature: 0.2, num_predict }`), requiring no API key for local Ollama and supporting optional `Authorization: Bearer` for remote/proxied Ollama instances.
+  - Reads `message.content` cleanly (ignoring reasoning `message.thinking`) and extracts optional `prompt_eval_count` / `eval_count` token usage.
 - **`MockTranslationProvider`** & **`UnavailableTranslationProvider`**:
   - Retained cleanly for zero-key development/CI and fail-closed unconfigured deployments.
   - `createTranslationProvider` (`backend/src/providers/provider.factory.ts`) instantiates **only** the configured provider and **never** falls back to mock on live provider failure.

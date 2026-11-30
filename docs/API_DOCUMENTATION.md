@@ -133,7 +133,7 @@ All error responses across all endpoints share one consistent envelope:
 | `HOST` | Bind host | `127.0.0.1` (`0.0.0.0` in Docker) |
 | `PORT` | HTTP listen port | `3000` |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `silent` | `info` |
-| `TRANSLATION_PROVIDER` | `mock` (dev/test only), `gemini`, `openai-compatible`, or `none` | `none` |
+| `TRANSLATION_PROVIDER` | `mock` (dev/test only), `gemini`, `openai-compatible`, `ollama`, or `none` | `none` |
 | `GEMINI_API_KEY` | Required when `TRANSLATION_PROVIDER=gemini` (sent via `x-goog-api-key` header) | `""` |
 | `GEMINI_MODEL` | Required when `TRANSLATION_PROVIDER=gemini` (never hardcoded in logic; e.g., `gemini-2.5-flash-lite`) | `""` |
 | `GEMINI_BASE_URL` | Google Gemini REST API base URL | `https://generativelanguage.googleapis.com/v1beta` |
@@ -144,6 +144,11 @@ All error responses across all endpoints share one consistent envelope:
 | `OPENAI_COMPATIBLE_MODEL` | Required model name (e.g., `gpt-4o-mini`, `deepseek-chat`) | `""` |
 | `OPENAI_COMPATIBLE_TIMEOUT_MS` | OpenAI-compatible request abort timeout (ms) | `15000` |
 | `OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS` | Output token cap for cost control | `1024` |
+| `OLLAMA_BASE_URL` | Ollama server base URL (calls `/api/chat`) | `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | Required when `TRANSLATION_PROVIDER=ollama` (e.g., `qwen2.5:7b`) | `""` |
+| `OLLAMA_API_KEY` | Optional Bearer token for authenticated remote Ollama endpoints | `""` |
+| `OLLAMA_TIMEOUT_MS` | Ollama request abort timeout (ms) | `30000` |
+| `OLLAMA_MAX_OUTPUT_TOKENS` | Output token cap (`num_predict`) | `1024` |
 | `PROVIDER_MAX_RETRIES` | Max bounded retries for transient `429`/`5xx`/network errors (`0..3`) | `2` |
 | `PROVIDER_RETRY_BASE_DELAY_MS` | Exponential backoff base delay with jitter (ms) | `250` |
 | `TRANSLATION_MAX_INPUT_LENGTH` | Max trimmed input characters | `1000` |

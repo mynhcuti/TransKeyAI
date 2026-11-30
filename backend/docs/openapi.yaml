@@ -7,10 +7,11 @@ info:
     TransKey AI Custom Keyboard Extension.
 
 
-    **Milestone 5 scope**: Supports official Google Gemini (`gemini`) and
-    OpenAI-compatible Chat Completions (`openai-compatible`) translation providers
-    behind the `TranslationProvider` abstraction, alongside `MockTranslationProvider`
-    for zero-key development/CI and fail-closed `UnavailableTranslationProvider`.
+    **Milestone 5 scope**: Supports official Google Gemini (`gemini`),
+    OpenAI-compatible Chat Completions (`openai-compatible`), and Ollama (`ollama`)
+    translation providers behind the `TranslationProvider` abstraction, alongside
+    `MockTranslationProvider` for zero-key development/CI and fail-closed
+    `UnavailableTranslationProvider`.
     Includes specialized Vietnamese-to-Chinese conversational & gaming prompt
     engineering, prompt-injection isolation, bounded retries, normalized errors,
     rate limiting, and privacy-safe structured logging.

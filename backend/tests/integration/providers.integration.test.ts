@@ -271,4 +271,63 @@ describe("Real AI provider integration via mocked HTTP", () => {
       await authFailApp.close();
     }
   });
+
+  it("POST /v1/translate works end-to-end with Ollama provider without logging text or secrets", async () => {
+    const logs: StructuredLogRecord[] = [];
+    const userText = "Đợi tôi một chút nhé!";
+    const fetchMock = vi.fn<FetchLike>(async () =>
+      makeJsonResponse({
+        message: { role: "assistant", content: "等我一下哦！" },
+        prompt_eval_count: 64,
+        eval_count: 8,
+      })
+    );
+
+    const app = buildApp({
+      config: loadConfig({
+        NODE_ENV: "test",
+        TRANSLATION_PROVIDER: "ollama",
+        OLLAMA_BASE_URL: "http://127.0.0.1:11434",
+        OLLAMA_MODEL: "qwen2.5:7b",
+        PROVIDER_MAX_RETRIES: "0",
+      }),
+      fetchFn: fetchMock,
+      logWriter: (record) => logs.push(record),
+    });
+
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/translate",
+        payload: {
+          text: userText,
+          source_language: "vi",
+          target_language: "zh-CN",
+          tone: "casual",
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        success: true,
+        translated_text: "等我一下哦！",
+        source_language: "vi",
+        target_language: "zh-CN",
+        provider: "ollama",
+        is_mock: false,
+      });
+
+      const translateLog = logs.find((l) => l.route === "/v1/translate");
+      expect(translateLog?.provider).toBe("ollama");
+      expect(translateLog?.promptTokens).toBe(64);
+      expect(translateLog?.completionTokens).toBe(8);
+      expect(translateLog?.totalTokens).toBe(72);
+
+      const serialized = JSON.stringify(logs);
+      expect(serialized).not.toContain(userText);
+      expect(serialized).not.toContain("等我一下");
+    } finally {
+      await app.close();
+    }
+  });
 });

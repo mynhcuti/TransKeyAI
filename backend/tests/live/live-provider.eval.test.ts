@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfig, resolveActiveProviderTimeoutMs } from "../../src/config/env.js";
 import { TranslationService } from "../../src/modules/translation/translation.service.js";
 import { createTranslationProvider } from "../../src/providers/provider.factory.js";
@@ -18,11 +18,21 @@ const describeLive = LIVE_ENABLED ? describe : describe.skip;
  * - Never prints API keys or raw user messages.
  */
 describeLive("Opt-in live AI provider evaluation", () => {
-  const config = loadConfig(process.env);
-  const provider = createTranslationProvider(config);
-  const service = new TranslationService({
-    provider,
-    timeoutMs: resolveActiveProviderTimeoutMs(config),
+  let service: TranslationService;
+
+  beforeAll(() => {
+    const config = loadConfig(process.env);
+    const liveProviders = ["gemini", "openai-compatible", "ollama"];
+    if (!liveProviders.includes(config.TRANSLATION_PROVIDER)) {
+      throw new Error(
+        `Live evaluation requires TRANSLATION_PROVIDER=gemini, openai-compatible, or ollama in backend/.env or your shell environment (current: "${config.TRANSLATION_PROVIDER}").`
+      );
+    }
+    const provider = createTranslationProvider(config);
+    service = new TranslationService({
+      provider,
+      timeoutMs: resolveActiveProviderTimeoutMs(config),
+    });
   });
 
   // Run a representative subset across key categories by default; set LIVE_EVAL_ALL=true for all 44 cases.

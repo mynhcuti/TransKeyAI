@@ -13,7 +13,7 @@ const EnvSchema = z.object({
 
   // Explicit provider selection: "none" is safe default so mock never activates silently.
   TRANSLATION_PROVIDER: z
-    .enum(["mock", "none", "gemini", "openai-compatible"])
+    .enum(["mock", "none", "gemini", "openai-compatible", "ollama"])
     .default("none"),
 
   TRANSLATION_MAX_INPUT_LENGTH: z.coerce.number().int().min(10).max(5000).default(1000),
@@ -42,6 +42,13 @@ const EnvSchema = z.object({
   OPENAI_COMPATIBLE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(15000),
   OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(4096).default(1024),
 
+  // Provider C: Ollama REST API (/api/chat) — local or self-hosted
+  OLLAMA_BASE_URL: z.string().trim().url().default("http://127.0.0.1:11434"),
+  OLLAMA_MODEL: z.string().optional().default(""),
+  OLLAMA_API_KEY: z.string().optional().default(""),
+  OLLAMA_TIMEOUT_MS: z.coerce.number().int().min(100).max(120000).default(30000),
+  OLLAMA_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(4096).default(1024),
+
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(60),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
   TRUST_PROXY: BooleanStringSchema,
@@ -60,6 +67,8 @@ export function resolveActiveProviderTimeoutMs(config: AppConfig): number {
       return config.GEMINI_TIMEOUT_MS;
     case "openai-compatible":
       return config.OPENAI_COMPATIBLE_TIMEOUT_MS;
+    case "ollama":
+      return config.OLLAMA_TIMEOUT_MS;
     case "mock":
     case "none":
       return config.TRANSLATION_TIMEOUT_MS;
@@ -155,6 +164,26 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
       OPENAI_COMPATIBLE_API_KEY: apiKey,
       OPENAI_COMPATIBLE_BASE_URL: stripTrailingSlash(baseUrl),
       OPENAI_COMPATIBLE_MODEL: model,
+    };
+  }
+
+  if (config.TRANSLATION_PROVIDER === "ollama") {
+    const model = config.OLLAMA_MODEL.trim();
+    if (!model) {
+      throw new Error(
+        "Invalid environment configuration: OLLAMA_MODEL is required when TRANSLATION_PROVIDER=ollama."
+      );
+    }
+    if (!isValidHttpUrl(config.OLLAMA_BASE_URL)) {
+      throw new Error(
+        "Invalid environment configuration: OLLAMA_BASE_URL must be a valid http(s) URL."
+      );
+    }
+    config = {
+      ...config,
+      OLLAMA_MODEL: model,
+      OLLAMA_BASE_URL: stripTrailingSlash(config.OLLAMA_BASE_URL),
+      OLLAMA_API_KEY: config.OLLAMA_API_KEY.trim(),
     };
   }
 
