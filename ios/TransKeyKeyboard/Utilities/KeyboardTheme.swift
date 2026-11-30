@@ -4,6 +4,7 @@ enum KeyboardTheme {
     static let keyCornerRadius: CGFloat = 6.0
     static let panelCornerRadius: CGFloat = 12.0
     static let pillCornerRadius: CGFloat = 8.0
+    static let paneCornerRadius: CGFloat = 8.0
 
     static let keyboardBackground = UIColor { trait in
         trait.userInterfaceStyle == .dark
@@ -39,6 +40,12 @@ enum KeyboardTheme {
             : UIColor(white: 0.36, alpha: 1.0)
     }
 
+    static let tertiaryText = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 0.54, alpha: 1.0)
+            : UIColor(white: 0.50, alpha: 1.0)
+    }
+
     static let keyShadow = UIColor { trait in
         trait.userInterfaceStyle == .dark
             ? UIColor.black.withAlphaComponent(0.55)
@@ -51,13 +58,38 @@ enum KeyboardTheme {
             : UIColor(red: 0.96, green: 0.97, blue: 0.98, alpha: 1.0)
     }
 
+    static let paneBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1.0)
+            : UIColor.white
+    }
+
     static let surfaceBorder = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.10)
-            : UIColor.black.withAlphaComponent(0.08)
+            ? UIColor.white.withAlphaComponent(0.11)
+            : UIColor.black.withAlphaComponent(0.09)
+    }
+
+    static let secondaryButtonBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.24, green: 0.24, blue: 0.27, alpha: 1.0)
+            : UIColor(red: 0.89, green: 0.90, blue: 0.93, alpha: 1.0)
+    }
+
+    static let disabledButtonBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.21, green: 0.21, blue: 0.23, alpha: 1.0)
+            : UIColor(red: 0.90, green: 0.91, blue: 0.93, alpha: 1.0)
+    }
+
+    static let disabledButtonForeground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 0.48, alpha: 1.0)
+            : UIColor(white: 0.56, alpha: 1.0)
     }
 
     static let accent = UIColor(red: 0.09, green: 0.48, blue: 0.96, alpha: 1.0)
+
     static let accentSoft = UIColor { trait in
         trait.userInterfaceStyle == .dark
             ? UIColor(red: 0.09, green: 0.48, blue: 0.96, alpha: 0.22)

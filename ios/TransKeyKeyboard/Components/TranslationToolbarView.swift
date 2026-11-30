@@ -1,16 +1,22 @@
 import UIKit
 import TransKeyCore
 
+/// Compact top toolbar displayed in Normal Vietnamese Keyboard mode.
+/// Provides mode switching into Translation Mode, VI -> ZH variant toggle, Telex toggle,
+/// live composing text preview, and an explicit manual Translate CTA.
 final class TranslationToolbarView: UIView {
+    var onOpenTranslationMode: (() -> Void)?
     var onToggleTargetLanguage: (() -> Void)?
     var onToggleTelex: (() -> Void)?
     var onTapTranslate: (() -> Void)?
 
+    private let modeButton = UIButton(type: .system)
     private let languageButton = UIButton(type: .system)
     private let telexButton = UIButton(type: .system)
     private let previewLabel = UILabel()
     private let translateButton = UIButton(type: .system)
     private let spinner = UIActivityIndicatorView(style: .medium)
+    private var heightConstraint: NSLayoutConstraint?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -31,13 +37,24 @@ final class TranslationToolbarView: UIView {
         bottomDivider.backgroundColor = KeyboardTheme.surfaceBorder
         addSubview(bottomDivider)
 
-        // Language selector pill: VI -> ZH
+        // Translation Mode toggle button
+        modeButton.translatesAutoresizingMaskIntoConstraints = false
+        modeButton.setImage(UIImage(systemName: "character.bubble"), for: .normal)
+        modeButton.tintColor = KeyboardTheme.accent
+        modeButton.backgroundColor = KeyboardTheme.accentSoft
+        modeButton.layer.cornerRadius = KeyboardTheme.pillCornerRadius
+        modeButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 7, bottom: 5, right: 7)
+        modeButton.accessibilityLabel = "Open Translation Mode"
+        modeButton.accessibilityHint = "Switches to the Vietnamese-to-Chinese translation workspace"
+        modeButton.addTarget(self, action: #selector(modeTapped), for: .touchUpInside)
+
+        // Language direction pill: VI -> ZH
         languageButton.translatesAutoresizingMaskIntoConstraints = false
         languageButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
         languageButton.setTitleColor(KeyboardTheme.keyForeground, for: .normal)
-        languageButton.backgroundColor = KeyboardTheme.accentSoft
+        languageButton.backgroundColor = KeyboardTheme.secondaryButtonBackground
         languageButton.layer.cornerRadius = KeyboardTheme.pillCornerRadius
-        languageButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
+        languageButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
         languageButton.accessibilityHint = "Switches between Simplified and Traditional Chinese"
         languageButton.addTarget(self, action: #selector(languageTapped), for: .touchUpInside)
 
@@ -49,7 +66,7 @@ final class TranslationToolbarView: UIView {
         telexButton.accessibilityHint = "Toggles Vietnamese Telex typing mode"
         telexButton.addTarget(self, action: #selector(telexTapped), for: .touchUpInside)
 
-        // Live preview / status label
+        // Live composing preview / status label
         previewLabel.translatesAutoresizingMaskIntoConstraints = false
         previewLabel.font = .systemFont(ofSize: 12, weight: .regular)
         previewLabel.textColor = KeyboardTheme.secondaryText
@@ -57,14 +74,17 @@ final class TranslationToolbarView: UIView {
         previewLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         previewLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        // Primary Translate CTA
+        // Explicit Translate CTA (disabled when empty, translating, or in secure fields)
         translateButton.translatesAutoresizingMaskIntoConstraints = false
         translateButton.setTitle("Translate", for: .normal)
         translateButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
         translateButton.setTitleColor(.white, for: .normal)
+        translateButton.setTitleColor(KeyboardTheme.disabledButtonForeground, for: .disabled)
         translateButton.backgroundColor = KeyboardTheme.accent
         translateButton.layer.cornerRadius = KeyboardTheme.pillCornerRadius
-        translateButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        translateButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 11, bottom: 6, right: 11)
+        translateButton.accessibilityLabel = "Translate Vietnamese to Chinese"
+        translateButton.accessibilityHint = "Translates your current Vietnamese text on demand"
         translateButton.addTarget(self, action: #selector(translateTapped), for: .touchUpInside)
 
         spinner.translatesAutoresizingMaskIntoConstraints = false
@@ -72,19 +92,29 @@ final class TranslationToolbarView: UIView {
         spinner.hidesWhenStopped = true
         translateButton.addSubview(spinner)
 
-        let stack = UIStackView(arrangedSubviews: [languageButton, telexButton, previewLabel, translateButton])
+        let stack = UIStackView(arrangedSubviews: [
+            modeButton,
+            languageButton,
+            telexButton,
+            previewLabel,
+            translateButton,
+        ])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 6
+        stack.spacing = 5
         addSubview(stack)
 
-        languageButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        telexButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        translateButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        [modeButton, languageButton, telexButton, translateButton].forEach {
+            $0.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+
+        let height = heightAnchor.constraint(equalToConstant: 44)
+        height.priority = .defaultHigh
+        heightConstraint = height
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 44),
+            height,
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -100,10 +130,15 @@ final class TranslationToolbarView: UIView {
         ])
     }
 
+    func applyLayoutMetrics(_ metrics: TranslationLayoutMetrics) {
+        heightConstraint?.constant = CGFloat(metrics.headerHeight)
+    }
+
     func update(
         targetLanguage: TargetLanguage,
         telexEnabled: Bool,
         bufferPreview: String,
+        canTranslate: Bool,
         isTranslating: Bool,
         isSecureField: Bool,
         isMockMode: Bool
@@ -112,34 +147,48 @@ final class TranslationToolbarView: UIView {
         languageButton.accessibilityLabel = "Vietnamese to \(targetLanguage.displayName)"
 
         telexButton.setTitle(telexEnabled ? "Telex" : "ABC", for: .normal)
-        telexButton.backgroundColor = telexEnabled ? KeyboardTheme.accentSoft : KeyboardTheme.surfaceBorder
+        telexButton.backgroundColor = telexEnabled ? KeyboardTheme.accentSoft : KeyboardTheme.secondaryButtonBackground
         telexButton.setTitleColor(telexEnabled ? KeyboardTheme.accent : KeyboardTheme.secondaryText, for: .normal)
+
+        modeButton.isEnabled = !isSecureField
+        modeButton.alpha = isSecureField ? 0.45 : 1.0
 
         if isSecureField {
             previewLabel.text = "Password field — translation paused"
-            translateButton.isEnabled = false
-            translateButton.alpha = 0.4
-            spinner.stopAnimating()
-            translateButton.setTitle("Translate", for: .normal)
+            applyTranslateButtonState(enabled: false, loading: false)
             return
         }
 
-        translateButton.alpha = 1.0
-        if isTranslating {
-            translateButton.isEnabled = false
-            translateButton.setTitle("       ", for: .normal)
-            spinner.startAnimating()
-        } else {
-            translateButton.isEnabled = true
-            spinner.stopAnimating()
-            translateButton.setTitle("Translate", for: .normal)
-        }
+        applyTranslateButtonState(enabled: canTranslate, loading: isTranslating)
 
         if bufferPreview.isEmpty {
-            previewLabel.text = isMockMode ? "Demo mode" : "Type Vietnamese..."
+            previewLabel.text = isMockMode ? "TransKey AI · Mock" : "Type Vietnamese…"
         } else {
             previewLabel.text = bufferPreview
         }
+    }
+
+    private func applyTranslateButtonState(enabled: Bool, loading: Bool) {
+        if loading {
+            translateButton.isEnabled = false
+            translateButton.backgroundColor = KeyboardTheme.accent
+            translateButton.setTitle("       ", for: .normal)
+            spinner.startAnimating()
+        } else if enabled {
+            translateButton.isEnabled = true
+            translateButton.backgroundColor = KeyboardTheme.accent
+            spinner.stopAnimating()
+            translateButton.setTitle("Translate", for: .normal)
+        } else {
+            translateButton.isEnabled = false
+            translateButton.backgroundColor = KeyboardTheme.disabledButtonBackground
+            spinner.stopAnimating()
+            translateButton.setTitle("Translate", for: .normal)
+        }
+    }
+
+    @objc private func modeTapped() {
+        onOpenTranslationMode?()
     }
 
     @objc private func languageTapped() {

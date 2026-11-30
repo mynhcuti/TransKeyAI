@@ -48,8 +48,10 @@ final class SettingsViewModel: ObservableObject {
         if settings.useMockTranslation {
             client = MockTranslationClient(simulatedDelayMilliseconds: 150)
         } else {
-            guard let url = settings.normalizedBackendURL else {
-                connectionTestState = .failure("Invalid backend URL. Enter a valid https:// URL.")
+            guard settings.isConfiguredBackendEndpoint, let url = settings.normalizedBackendURL else {
+                connectionTestState = .failure(
+                    "No backend server is configured yet. Enable Offline Demo Mode (Mock) to preview translation UI, or enter your backend https:// URL."
+                )
                 return
             }
             client = TranslationAPIClient(baseURL: url)

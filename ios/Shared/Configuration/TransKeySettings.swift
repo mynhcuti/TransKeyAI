@@ -46,4 +46,17 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         }
         return host != "localhost" && host != "127.0.0.1"
     }
+
+    /// Returns true only when a non-placeholder backend URL is explicitly configured.
+    /// Prevents Milestone 3 UI from issuing external network requests to the default example placeholder.
+    public var isConfiguredBackendEndpoint: Bool {
+        guard let url = normalizedBackendURL,
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        if host == "example.com" || host.hasSuffix(".example.com") {
+            return false
+        }
+        return true
+    }
 }

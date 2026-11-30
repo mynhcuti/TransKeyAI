@@ -13,12 +13,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private var settings: TransKeySettings = TransKeySettings()
     private var stateMachine = KeyboardStateMachine()
-    private var translationState: TranslationState = .idle {
-        didSet {
-            renderTranslationState()
-        }
-    }
-
+    private var translationMachine = TranslationSessionStateMachine()
     private var activeTranslationTask: Task<Void, Never>?
 
     // MARK: - Lifecycle
@@ -26,20 +21,25 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         settings = settingsStore.load()
+        translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
         reachability.start()
         setupHierarchy()
         wireCallbacks()
+        applyResponsiveLayout()
         refreshKeyboardLayout()
-        renderTranslationState()
+        renderUI()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         settings = settingsStore.load()
+        translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
         textCoordinator.updateSecureEntryStatus(proxy: textDocumentProxy)
+        syncInputState(fromLocalKeystroke: false)
         updateShiftForContext()
+        applyResponsiveLayout()
         refreshKeyboardLayout()
-        updateToolbar()
+        renderUI()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -53,18 +53,33 @@ final class KeyboardViewController: UIInputViewController {
         reachability.stop()
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.verticalSizeClass != traitCollection.verticalSizeClass {
+            applyResponsiveLayout()
+        }
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            self?.applyResponsiveLayout()
+            self?.view.layoutIfNeeded()
+        })
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         textCoordinator.handleTextDidChange(proxy: textDocumentProxy)
 
         if textDocumentProxy.isSecureTextEntry == true {
             cancelActiveTranslation()
-            translationState = .idle
         }
 
+        syncInputState(fromLocalKeystroke: false)
         updateShiftForContext()
         refreshKeyboardLayout()
-        updateToolbar()
+        renderUI()
     }
 
     // MARK: - Setup
@@ -92,69 +107,57 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func wireCallbacks() {
+        // Normal mode toolbar callbacks
+        toolbarView.onOpenTranslationMode = { [weak self] in
+            self?.switchKeyboardMode(to: .translation)
+        }
+
         toolbarView.onToggleTargetLanguage = { [weak self] in
-            guard let self else { return }
-            self.settings.targetLanguage = self.settings.targetLanguage.toggled()
-            self.settingsStore.save(self.settings)
-            self.updateToolbar()
+            self?.toggleTargetLanguage()
         }
 
         toolbarView.onToggleTelex = { [weak self] in
-            guard let self else { return }
-            self.settings.telexEnabled.toggle()
-            self.settingsStore.save(self.settings)
-            self.updateToolbar()
+            self?.toggleTelex()
         }
 
         toolbarView.onTapTranslate = { [weak self] in
             self?.triggerTranslation()
         }
 
-        panelView.onInsert = { [weak self] translated in
-            guard let self else { return }
-            self.textCoordinator.insertTranslation(translated, proxy: self.textDocumentProxy)
-            self.translationState = .idle
-            self.updateToolbar()
+        // Translation mode workspace callbacks
+        panelView.onCloseTranslationMode = { [weak self] in
+            self?.switchKeyboardMode(to: .normal)
         }
 
-        panelView.onReplace = { [weak self] translated in
-            guard let self else { return }
-            let outcome = self.textCoordinator.replaceWithTranslation(translated, proxy: self.textDocumentProxy)
-            switch outcome {
-            case .replaced:
-                self.translationState = .idle
-                self.updateToolbar()
-            case .cannotReplace(let reason):
-                // Preserve original and translated result; guide user to tap Insert safely.
-                self.panelView.showInlineNotice(reason)
-            }
+        panelView.onToggleTargetLanguage = { [weak self] in
+            self?.toggleTargetLanguage()
         }
 
-        panelView.onEdit = { [weak self] in
-            guard let self else { return }
-            self.cancelActiveTranslation()
-            self.translationState = .idle
-            self.updateToolbar()
+        panelView.onToggleTelex = { [weak self] in
+            self?.toggleTelex()
         }
 
-        panelView.onRetry = { [weak self] originalText in
-            self?.performTranslation(of: originalText)
+        panelView.onTranslate = { [weak self] in
+            self?.triggerTranslation()
         }
 
-        panelView.onCancel = { [weak self] in
-            guard let self else { return }
-            self.cancelActiveTranslation()
-            self.translationState = .idle
-            self.updateToolbar()
+        panelView.onInsert = { [weak self] in
+            self?.handleInsertAction()
         }
 
-        panelView.onDismiss = { [weak self] in
-            guard let self else { return }
-            self.cancelActiveTranslation()
-            self.translationState = .idle
-            self.updateToolbar()
+        panelView.onReplace = { [weak self] in
+            self?.handleReplaceAction()
         }
 
+        panelView.onRetry = { [weak self] in
+            self?.retryTranslation()
+        }
+
+        panelView.onClear = { [weak self] in
+            self?.handleClearAction()
+        }
+
+        // Shared keyboard rows callbacks (never duplicated across modes)
         rowsView.onConfigureGlobeButton = { [weak self] button in
             guard let self else { return }
             button.addTarget(
@@ -167,6 +170,29 @@ final class KeyboardViewController: UIInputViewController {
         rowsView.onKeyAction = { [weak self] action in
             self?.handleKeyAction(action)
         }
+    }
+
+    // MARK: - Mode & Preference Actions
+
+    private func switchKeyboardMode(to newMode: KeyboardMode) {
+        let currentSource = currentResolvedSourceText()
+        let isSecure = textDocumentProxy.isSecureTextEntry == true
+        translationMachine.setMode(newMode, currentSourceText: currentSource, isSecureField: isSecure)
+        applyResponsiveLayout()
+        renderUI(animated: true)
+    }
+
+    private func toggleTargetLanguage() {
+        settings.targetLanguage = settings.targetLanguage.toggled()
+        settingsStore.save(settings)
+        translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        renderUI()
+    }
+
+    private func toggleTelex() {
+        settings.telexEnabled.toggle()
+        settingsStore.save(settings)
+        renderUI()
     }
 
     // MARK: - Key Input
@@ -213,76 +239,67 @@ final class KeyboardViewController: UIInputViewController {
         case .returnKey:
             textCoordinator.insertNewline(proxy: textDocumentProxy)
             cancelActiveTranslation()
-            translationState = .idle
+            translationMachine.clear()
             stateMachine.handleReturnInserted()
             updateShiftForContext()
             refreshKeyboardLayout()
         }
 
-        updateToolbar()
+        syncInputState(fromLocalKeystroke: true)
+        renderUI()
     }
 
-    // MARK: - Translation Workflow
+    // MARK: - Explicit Translation Workflow
 
     private func triggerTranslation() {
-        // Prevent duplicate concurrent requests
-        if case .translating = translationState {
-            return
-        }
-
-        guard textDocumentProxy.isSecureTextEntry != true else {
-            return
-        }
-
         settings = settingsStore.load()
+        translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
 
-        let textToTranslate = textCoordinator.resolveTextForTranslation(proxy: textDocumentProxy)
-        guard !textToTranslate.isEmpty else {
-            translationState = .emptyInput
-            return
-        }
-
-        performTranslation(of: textToTranslate)
+        let sourceText = currentResolvedSourceText()
+        let availability = currentAvailability()
+        let decision = translationMachine.beginTranslation(
+            sourceText: sourceText,
+            availability: availability
+        )
+        executeTranslationDecision(decision)
     }
 
-    private func performTranslation(of text: String) {
-        // Cancel any lingering task before starting a fresh request
-        cancelActiveTranslation()
+    private func retryTranslation() {
+        settings = settingsStore.load()
+        translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
 
-        // Verify Full Access unless user explicitly enabled offline Demo/Mock mode
-        if !settings.useMockTranslation && !hasFullAccess {
-            translationState = .fullAccessUnavailable(original: text)
+        let availability = currentAvailability()
+        let decision = translationMachine.retryTranslation(availability: availability)
+        executeTranslationDecision(decision)
+    }
+
+    private func executeTranslationDecision(_ decision: TranslationRequestStart) {
+        applyResponsiveLayout()
+        renderUI(animated: true)
+
+        guard case .started(let requestID, let sanitizedText, let targetLanguage, let isMock) = decision else {
             return
         }
 
-        // Check offline state early
-        if !settings.useMockTranslation && !reachability.isOnline {
-            translationState = .offline(original: text)
-            return
-        }
+        cancelActiveTaskOnly()
 
         let client: TranslationClientProtocol
-        if settings.useMockTranslation {
+        if isMock {
             client = MockTranslationClient()
-        } else {
-            guard let backendURL = settings.normalizedBackendURL else {
-                translationState = .failed(
-                    original: text,
-                    message: TranslationClientError.invalidEndpointURL.localizedDescription
-                )
-                return
-            }
+        } else if let backendURL = settings.normalizedBackendURL {
             client = TranslationAPIClient(baseURL: backendURL)
+        } else {
+            _ = translationMachine.failTranslation(requestID: requestID, error: .invalidEndpointURL)
+            renderUI()
+            return
         }
 
         let request = TranslationRequest(
-            text: text,
+            text: sanitizedText,
             sourceLanguage: .vietnamese,
-            targetLanguage: settings.targetLanguage,
+            targetLanguage: targetLanguage,
             tone: settings.tone
         )
-
-        translationState = .translating(original: text)
 
         activeTranslationTask = Task { [weak self] in
             guard let self else { return }
@@ -290,75 +307,181 @@ final class KeyboardViewController: UIInputViewController {
                 let response = try await client.translate(request)
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    self.translationState = .success(
-                        original: text,
-                        translated: response.translatedText,
-                        targetLanguage: response.targetLanguage
+                    _ = self.translationMachine.completeTranslation(
+                        requestID: requestID,
+                        translatedText: response.translatedText,
+                        targetLanguage: response.targetLanguage,
+                        isMockResult: isMock
                     )
                     self.activeTranslationTask = nil
+                    self.renderUI()
                 }
             } catch let error as TranslationClientError {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    switch error {
-                    case .cancelled:
-                        self.translationState = .idle
-                    case .offline:
-                        self.translationState = .offline(original: text)
-                    case .emptyInput:
-                        self.translationState = .emptyInput
-                    default:
-                        self.translationState = .failed(
-                            original: text,
-                            message: error.localizedDescription
-                        )
-                    }
+                    _ = self.translationMachine.failTranslation(requestID: requestID, error: error)
                     self.activeTranslationTask = nil
+                    self.renderUI()
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    self.translationState = .failed(
-                        original: text,
-                        message: error.localizedDescription
+                    _ = self.translationMachine.failTranslation(
+                        requestID: requestID,
+                        error: .networkFailure(error.localizedDescription)
                     )
                     self.activeTranslationTask = nil
+                    self.renderUI()
                 }
             }
         }
     }
 
+    // MARK: - Result Actions
+
+    private func handleInsertAction() {
+        guard translationMachine.canInsert(),
+              let translated = translationMachine.state.translatedText else {
+            return
+        }
+
+        let outcome = textCoordinator.insertTranslation(translated, proxy: textDocumentProxy)
+        if case .inserted = outcome {
+            translationMachine.markInserted()
+            renderUI()
+        }
+    }
+
+    private func handleReplaceAction() {
+        guard let translated = translationMachine.state.translatedText else { return }
+        let plan = textCoordinator.replacementPlan(proxy: textDocumentProxy)
+        guard translationMachine.canReplace(replacementPlan: plan) else {
+            if case .unsafe(let reason) = plan {
+                panelView.showInlineNotice(reason)
+            }
+            return
+        }
+
+        let outcome = textCoordinator.replaceWithTranslation(translated, proxy: textDocumentProxy)
+        switch outcome {
+        case .replaced:
+            translationMachine.markReplaced()
+            renderUI()
+        case .cannotReplace(let reason):
+            panelView.showInlineNotice(reason)
+            renderUI()
+        }
+    }
+
+    private func handleClearAction() {
+        cancelActiveTaskOnly()
+        textCoordinator.clearTrackedComposition()
+        translationMachine.clear()
+        renderUI()
+    }
+
     private func cancelActiveTranslation() {
+        cancelActiveTaskOnly()
+        translationMachine.cancelActiveTranslation()
+    }
+
+    private func cancelActiveTaskOnly() {
         activeTranslationTask?.cancel()
         activeTranslationTask = nil
     }
 
-    // MARK: - Rendering
+    // MARK: - Helpers & Rendering
 
-    private func renderTranslationState() {
-        UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
-            self.panelView.render(state: self.translationState)
-            self.view.layoutIfNeeded()
-        }
-        updateToolbar()
+    private func currentAvailability() -> TranslationAvailability {
+        TranslationAvailabilityResolver.resolve(
+            settings: settings,
+            hasFullAccess: hasFullAccess,
+            isOnline: reachability.isOnline,
+            isSecureField: textDocumentProxy.isSecureTextEntry == true
+        )
     }
 
-    private func updateToolbar() {
-        let isTranslating: Bool
-        if case .translating = translationState {
-            isTranslating = true
-        } else {
-            isTranslating = false
+    private func currentResolvedSourceText() -> String {
+        let tracked = textCoordinator.rawBufferText
+        if !tracked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return tracked
+        }
+        return textCoordinator.resolveTextForTranslation(proxy: textDocumentProxy)
+    }
+
+    private func syncInputState(fromLocalKeystroke: Bool) {
+        let isSecure = textDocumentProxy.isSecureTextEntry == true
+        if isSecure {
+            cancelActiveTaskOnly()
+            translationMachine.handleInputChanged("", isSecureField: true)
+            return
         }
 
-        toolbarView.update(
-            targetLanguage: settings.targetLanguage,
-            telexEnabled: settings.telexEnabled,
-            bufferPreview: textCoordinator.currentBufferText,
-            isTranslating: isTranslating,
-            isSecureField: textDocumentProxy.isSecureTextEntry == true,
+        // If the host field was explicitly cleared (e.g., user sent the message in chat),
+        // reset translation state cleanly so previous text is never left lingering.
+        if !fromLocalKeystroke, textDocumentProxy.documentContextBeforeInput == "" {
+            cancelActiveTaskOnly()
+            translationMachine.clear()
+            return
+        }
+
+        let trackedText = textCoordinator.rawBufferText
+        if fromLocalKeystroke || !trackedText.isEmpty {
+            let previousRequestID = translationMachine.activeRequestID
+            translationMachine.handleInputChanged(trackedText, isSecureField: false)
+            if previousRequestID != nil && translationMachine.activeRequestID == nil {
+                cancelActiveTaskOnly()
+            }
+        }
+    }
+
+    private func applyResponsiveLayout() {
+        let isCompactHeight = traitCollection.verticalSizeClass == .compact
+        let metrics = TranslationLayoutMetrics.metrics(
+            for: translationMachine.mode,
+            isCompactHeight: isCompactHeight
+        )
+        toolbarView.applyLayoutMetrics(metrics)
+        panelView.applyLayoutMetrics(metrics)
+        rowsView.applyLayoutMetrics(metrics)
+    }
+
+    private func renderUI(animated: Bool = false) {
+        let isSecure = textDocumentProxy.isSecureTextEntry == true
+        let sourceText = currentResolvedSourceText()
+        let plan = textCoordinator.replacementPlan(proxy: textDocumentProxy)
+        let presentation = TranslationWorkspacePresentation.make(
+            machine: translationMachine,
+            currentSourceText: sourceText,
+            replacementPlan: plan,
+            isSecureField: isSecure,
             isMockMode: settings.useMockTranslation
         )
+
+        let applyVisibility = {
+            let isTranslationMode = self.translationMachine.mode == .translation
+            self.toolbarView.isHidden = isTranslationMode
+            self.panelView.isHidden = !isTranslationMode
+            self.panelView.render(presentation: presentation, telexEnabled: self.settings.telexEnabled)
+            self.toolbarView.update(
+                targetLanguage: self.settings.targetLanguage,
+                telexEnabled: self.settings.telexEnabled,
+                bufferPreview: self.textCoordinator.currentBufferText,
+                canTranslate: presentation.isTranslateEnabled,
+                isTranslating: presentation.isLoading,
+                isSecureField: isSecure,
+                isMockMode: self.settings.useMockTranslation
+            )
+        }
+
+        if animated {
+            UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+                applyVisibility()
+                self.view.layoutIfNeeded()
+            }
+        } else {
+            applyVisibility()
+        }
     }
 
     private func updateShiftForContext() {

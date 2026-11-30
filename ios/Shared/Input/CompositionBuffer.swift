@@ -172,6 +172,13 @@ public struct CompositionBuffer: Sendable {
         )
     }
 
+    /// Marks the tracked composition as no longer verified against the host field
+    /// (for example, when host context disappears or cursor position can no longer be confirmed).
+    public mutating func invalidateSynchronization() {
+        isSynchronized = false
+        activeWord = ""
+    }
+
     /// Called after translated text is inserted or replaced so it will not be re-translated.
     public mutating func markCommitted() {
         clear()

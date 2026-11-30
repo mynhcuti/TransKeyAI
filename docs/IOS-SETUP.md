@@ -73,8 +73,8 @@ git push -u origin main
 Pushing to `main` automatically triggers **Actions → iOS macOS Build & Test** on `macos-15`, which:
 1. Selects Xcode 16+ and prints `xcodebuild -version` and `swift --version`.
 2. Lints all `.plist` and `.entitlements` files with `plutil -lint`.
-3. Runs `swift test --verbose` in `ios/` (all 6 `TransKeyCoreTests` suites).
-4. Installs XcodeGen (`xcodegen --version`), runs `xcodegen generate`, and checks targets via `xcodebuild -list`.
+3. Runs `swift test --verbose` in `ios/` (all 8 `TransKeyCoreTests` suites).
+4. Installs XcodeGen (`xcodegen --version`), runs `xcodegen generate`, verifies tracked `Info.plist`/`.entitlements` files were not overwritten, and checks targets via `xcodebuild -list`.
 5. Dynamically discovers an available iPhone Simulator via `xcrun simctl list devices available -j` (never hardcoding a specific device name).
 6. Compiles `TransKeyAI` + `TransKeyKeyboard` and executes `xcodebuild test` with `CODE_SIGNING_ALLOWED=NO`.
 7. Verifies `TransKey AI.app/PlugIns/TransKeyKeyboard.appex` exists and checks `CFBundleIdentifier`, `TransKeyAppGroup`, and `NSExtensionPointIdentifier` via `PlistBuddy`.

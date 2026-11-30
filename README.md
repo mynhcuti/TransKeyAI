@@ -12,11 +12,11 @@ TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputV
   - Built with `UIKit` (`UIInputViewController`, `UITextDocumentProxy`, Auto Layout) for fast startup and low memory footprint inside iOS keyboard extension limits.
   - Built-in **Vietnamese Telex input engine** (diacritics, tone placement, undo-on-double-key, uppercase handling) plus standard QWERTY, numbers, symbols, Shift/Caps Lock, hold-to-repeat Backspace, and Apple-compliant Globe keyboard switching.
   - Works offline for normal Vietnamese typing even without Full Access or network connectivity.
-- **In-Keyboard Translation Workflow**:
-  - Compact `VI → ZH` toolbar directly above the keys.
-  - Translation panel showing both **Original** (always preserved) and **Translation**, with **Insert**, **Replace**, **Edit**, and **Retry** actions.
-  - Explicit handling of all 7 states: Idle, Translating, Success, Failed, Offline, Empty Input, and Full Access Unavailable.
-  - Safe `CompositionBuffer` tracking and secure-field (`isSecureTextEntry`) awareness.
+- **In-Keyboard Translation Workflow (Milestone 3 UI/UX)**:
+  - Smooth switching between **Normal Vietnamese Keyboard Mode** (`44pt` toolbar + 4-row QWERTY) and **Translation Mode** (compact header, multiline Vietnamese input pane, selectable multiline Chinese result pane, contextual actions, and the same shared keyboard rows below).
+  - Adaptive **Portrait** (stacked panes) and **Landscape** (side-by-side compact panes) layout with full Light/Dark theme support.
+  - Explicit state machine (`idle`, `editing` with stale-translation invalidation, `translating` with duplicate-request lock, `translated` with Insert deduplication & Replace preconditions, `translationFailed` with Retry, and `unavailable` for unconfigured/offline/Full Access/secure fields).
+  - Safe `TextDocumentSession` + `CompositionBuffer` Insert/Replace guarantees (never deletes arbitrary surrounding text or unverified `nil`-context host text) and clearly labeled offline `MockTranslationClient` preview mode.
 - **Native SwiftUI Companion App (`TransKeyAI`)**:
   - Step-by-step onboarding and interactive keyboard activation guide.
   - Target Chinese variant (`zh-CN` Simplified default, `zh-TW` Traditional), translation tone (`natural`, `casual`, `polite`, `gaming`), Telex toggle, and backend endpoint settings synced via **App Groups**.
@@ -101,6 +101,7 @@ This repository ships with 10 specialized project-level Antigravity skills under
 | [.agents/README.md](.agents/README.md) | Project Agent Skills inventory, structure, and Antigravity activation guide |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, targets, data flow, buffer & security design |
 | [docs/MILESTONE-1-KEYBOARD.md](docs/MILESTONE-1-KEYBOARD.md) | Milestone 1 native keyboard foundation, state machine, Telex & audit fixes |
+| [docs/MILESTONE-3-TRANSLATION-UI.md](docs/MILESTONE-3-TRANSLATION-UI.md) | Milestone 3 translation mode UI/UX, state flow, safe Insert/Replace, mock boundary |
 | [docs/IOS-SETUP.md](docs/IOS-SETUP.md) | macOS XcodeGen setup, signing, App Groups, and iPhone keyboard enablement |
 | [docs/TESTING.md](docs/TESTING.md) | Windows static checks, macOS XCTest suites, and physical iPhone test matrix |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Environment audit, Windows/macOS split workflow, local validation |

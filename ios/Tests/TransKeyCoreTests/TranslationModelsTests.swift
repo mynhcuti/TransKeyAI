@@ -37,33 +37,69 @@ final class TranslationModelsTests: XCTestCase {
     }
 
     func testSettingsURLValidationAndSecurityWarning() {
-        var settings = TransKeySettings(backendBaseURL: "https://translate.example.com")
+        var settings = TransKeySettings(backendBaseURL: "https://translate.transkey.dev")
         XCTAssertNotNil(settings.normalizedBackendURL)
         XCTAssertFalse(settings.isUsingInsecureNonLocalURL)
+        XCTAssertTrue(settings.isConfiguredBackendEndpoint)
+
+        // Default placeholder example.com must not be treated as a configured production endpoint
+        let defaultSettings = TransKeySettings()
+        XCTAssertNotNil(defaultSettings.normalizedBackendURL)
+        XCTAssertFalse(defaultSettings.isConfiguredBackendEndpoint)
 
         settings.backendBaseURL = "http://localhost:3000"
         XCTAssertNotNil(settings.normalizedBackendURL)
         XCTAssertFalse(settings.isUsingInsecureNonLocalURL)
+        XCTAssertTrue(settings.isConfiguredBackendEndpoint)
 
-        settings.backendBaseURL = "http://api.example.com"
+        settings.backendBaseURL = "http://api.transkey.dev"
         XCTAssertNotNil(settings.normalizedBackendURL)
         XCTAssertTrue(settings.isUsingInsecureNonLocalURL)
+        XCTAssertTrue(settings.isConfiguredBackendEndpoint)
 
         settings.backendBaseURL = "not a url"
         XCTAssertNil(settings.normalizedBackendURL)
+        XCTAssertFalse(settings.isConfiguredBackendEndpoint)
     }
 
-    func testTranslationStatePreservesOriginalText() {
-        let failed = TranslationState.failed(original: "Đợi tôi", message: "Timeout")
-        XCTAssertTrue(failed.isPanelVisible)
-        XCTAssertEqual(failed.preservedOriginalText, "Đợi tôi")
-
-        let offline = TranslationState.offline(original: "Đợi tôi")
-        XCTAssertTrue(offline.isPanelVisible)
-        XCTAssertEqual(offline.preservedOriginalText, "Đợi tôi")
-
+    func testTranslationStatePreservesOriginalTextAcrossAllStates() {
         let idle = TranslationState.idle
         XCTAssertFalse(idle.isPanelVisible)
         XCTAssertNil(idle.preservedOriginalText)
+        XCTAssertFalse(idle.canRetry)
+
+        let editing = TranslationState.editing(sourceText: "Xin chào", staleTranslation: nil)
+        XCTAssertTrue(editing.isPanelVisible)
+        XCTAssertEqual(editing.preservedOriginalText, "Xin chào")
+
+        let translating = TranslationState.translating(sourceText: "Xin chào")
+        XCTAssertTrue(translating.isTranslating)
+        XCTAssertEqual(translating.preservedOriginalText, "Xin chào")
+
+        let translated = TranslationState.translated(
+            TranslationResultSnapshot(
+                sourceText: "Xin chào",
+                translatedText: "你好",
+                targetLanguage: .simplifiedChinese,
+                isMockResult: true
+            )
+        )
+        XCTAssertEqual(translated.preservedOriginalText, "Xin chào")
+        XCTAssertEqual(translated.translatedText, "你好")
+        XCTAssertTrue(translated.canRetry)
+
+        let failed = TranslationState.translationFailed(sourceText: "Đợi tôi", message: "Timeout")
+        XCTAssertTrue(failed.isPanelVisible)
+        XCTAssertEqual(failed.preservedOriginalText, "Đợi tôi")
+        XCTAssertTrue(failed.canRetry)
+
+        let offline = TranslationState.unavailable(sourceText: "Đợi tôi", reason: .offline)
+        XCTAssertTrue(offline.isPanelVisible)
+        XCTAssertEqual(offline.preservedOriginalText, "Đợi tôi")
+        XCTAssertTrue(offline.canRetry)
+
+        let secure = TranslationState.unavailable(sourceText: nil, reason: .secureTextEntry)
+        XCTAssertNil(secure.preservedOriginalText)
+        XCTAssertFalse(secure.canRetry)
     }
 }

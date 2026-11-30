@@ -7,6 +7,7 @@ final class KeyboardRowsView: UIView {
 
     private let verticalStack = UIStackView()
     private var activeButtons: [KeyButton] = []
+    private var heightConstraint: NSLayoutConstraint?
 
     private var renderedPage: KeyboardPage?
     private var renderedNeedsGlobeKey: Bool?
@@ -32,13 +33,24 @@ final class KeyboardRowsView: UIView {
         verticalStack.spacing = 9
         addSubview(verticalStack)
 
+        let height = heightAnchor.constraint(equalToConstant: 216)
+        height.priority = .defaultHigh
+        heightConstraint = height
+
         NSLayoutConstraint.activate([
             verticalStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             verticalStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             verticalStack.topAnchor.constraint(equalTo: topAnchor, constant: 8),
             verticalStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-            heightAnchor.constraint(equalToConstant: 216),
+            height,
         ])
+    }
+
+    /// Adapts keyboard row height and vertical spacing for Normal vs Translation mode
+    /// and Portrait vs Landscape (compact height) orientations without rebuilding key buttons.
+    func applyLayoutMetrics(_ metrics: TranslationLayoutMetrics) {
+        heightConstraint?.constant = CGFloat(metrics.keyboardRowsHeight)
+        verticalStack.spacing = metrics.isCompactHeight ? 6 : 9
     }
 
     /// Updates keyboard rows efficiently: rebuilds the view hierarchy only when page,

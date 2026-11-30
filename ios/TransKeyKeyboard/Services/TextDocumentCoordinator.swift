@@ -1,105 +1,106 @@
 import UIKit
 import TransKeyCore
 
-enum ReplaceActionOutcome: Equatable {
-    case replaced
-    case cannotReplace(reason: String)
+/// Thin UIKit adapter bridging `UITextDocumentProxy` to the testable Foundation-only `TextDocumentEditingProxy`.
+private final class UIKitTextDocumentProxyAdapter: TextDocumentEditingProxy {
+    private let proxy: UITextDocumentProxy
+
+    init(_ proxy: UITextDocumentProxy) {
+        self.proxy = proxy
+    }
+
+    var documentContextBeforeInput: String? {
+        proxy.documentContextBeforeInput
+    }
+
+    var documentContextAfterInput: String? {
+        proxy.documentContextAfterInput
+    }
+
+    var isSecureTextEntryEnabled: Bool {
+        proxy.isSecureTextEntry == true
+    }
+
+    func insertText(_ text: String) {
+        proxy.insertText(text)
+    }
+
+    func deleteBackward() {
+        proxy.deleteBackward()
+    }
 }
 
-/// Bridges CompositionBuffer and UITextDocumentProxy safely so text insertion,
-/// Vietnamese Telex replacement deltas, and Chinese Insert/Replace behave reliably.
+/// UIKit-facing coordinator delegating all composition tracking, Telex deltas,
+/// and safe Insert/Replace rules to `TransKeyCore.TextDocumentSession`.
 final class TextDocumentCoordinator {
-    private(set) var buffer = CompositionBuffer()
+    let session: TextDocumentSession
+
+    init(session: TextDocumentSession = TextDocumentSession()) {
+        self.session = session
+    }
 
     var currentBufferText: String {
-        buffer.trimmedText
+        session.currentBufferText
+    }
+
+    var rawBufferText: String {
+        session.rawBufferText
     }
 
     func updateSecureEntryStatus(proxy: UITextDocumentProxy) {
-        let isSecure = proxy.isSecureTextEntry ?? false
-        buffer.setSecureEntry(isSecure)
+        session.updateSecureEntryStatus(proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func handleTextDidChange(proxy: UITextDocumentProxy) {
-        updateSecureEntryStatus(proxy: proxy)
-        buffer.reconcile(documentContextBeforeInput: proxy.documentContextBeforeInput)
+        session.handleTextDidChange(proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func insertCharacter(_ text: String, telexEnabled: Bool, proxy: UITextDocumentProxy) {
-        let delta = buffer.insertText(text, telexEnabled: telexEnabled)
-        apply(delta: delta, to: proxy)
+        session.insertCharacter(text, telexEnabled: telexEnabled, proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func insertSpace(proxy: UITextDocumentProxy) {
-        let delta = buffer.insertSpace()
-        apply(delta: delta, to: proxy)
+        session.insertSpace(proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func insertNewline(proxy: UITextDocumentProxy) {
-        let delta = buffer.insertNewline()
-        apply(delta: delta, to: proxy)
+        session.insertNewline(proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func deleteBackward(proxy: UITextDocumentProxy) {
-        let delta = buffer.deleteBackward()
-        apply(delta: delta, to: proxy)
+        session.deleteBackward(proxy: UIKitTextDocumentProxyAdapter(proxy))
+    }
+
+    func clearTrackedComposition() {
+        session.clearTrackedComposition()
     }
 
     func resolveTextForTranslation(proxy: UITextDocumentProxy) -> String {
-        buffer.resolveTextForTranslation(documentContextBeforeInput: proxy.documentContextBeforeInput)
+        session.resolveTextForTranslation(proxy: UIKitTextDocumentProxyAdapter(proxy))
     }
 
-    /// Inserts translated Chinese text at the cursor without deleting original text.
-    func insertTranslation(_ translatedText: String, proxy: UITextDocumentProxy) {
-        let prefix: String
-        if let before = proxy.documentContextBeforeInput,
-           let last = before.last,
-           !last.isWhitespace,
-           last != "\n" {
-            prefix = " "
-        } else {
-            prefix = ""
-        }
-        proxy.insertText(prefix + translatedText)
-        buffer.markCommitted()
+    func replacementPlan(proxy: UITextDocumentProxy) -> ReplacementPlan {
+        session.replacementPlan(for: UIKitTextDocumentProxyAdapter(proxy))
     }
 
-    /// Safely deletes only the tracked original Vietnamese text and inserts the Chinese translation.
+    func canSafelyReplace(proxy: UITextDocumentProxy) -> Bool {
+        session.canSafelyReplace(in: UIKitTextDocumentProxyAdapter(proxy))
+    }
+
+    @discardableResult
+    func insertTranslation(_ translatedText: String, proxy: UITextDocumentProxy) -> InsertActionOutcome {
+        session.insertTranslation(translatedText, into: UIKitTextDocumentProxyAdapter(proxy))
+    }
+
+    @discardableResult
     func replaceWithTranslation(_ translatedText: String, proxy: UITextDocumentProxy) -> ReplaceActionOutcome {
-        let plan = buffer.replacementPlan(documentContextBeforeInput: proxy.documentContextBeforeInput)
-        switch plan {
-        case .safe(let deleteCount):
-            for _ in 0..<deleteCount {
-                proxy.deleteBackward()
-            }
-            proxy.insertText(translatedText)
-            buffer.markCommitted()
-            return .replaced
-        case .unsafe(let reason):
-            return .cannotReplace(reason: reason)
-        }
+        session.replaceWithTranslation(translatedText, in: UIKitTextDocumentProxyAdapter(proxy))
     }
 
     func shouldAutoCapitalize(proxy: UITextDocumentProxy, autoCapitalizeEnabled: Bool) -> Bool {
-        guard autoCapitalizeEnabled else { return false }
-        if proxy.isSecureTextEntry == true { return false }
-        guard let before = proxy.documentContextBeforeInput else {
-            return buffer.fullText.isEmpty
-        }
-        let trimmed = before.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return true }
-        guard let last = trimmed.last else { return true }
-        return last == "." || last == "?" || last == "!" || last == "\n"
-    }
-
-    private func apply(delta: TextDelta, to proxy: UITextDocumentProxy) {
-        if delta.deleteBackwardCount > 0 {
-            for _ in 0..<delta.deleteBackwardCount {
-                proxy.deleteBackward()
-            }
-        }
-        if !delta.insertText.isEmpty {
-            proxy.insertText(delta.insertText)
-        }
+        session.shouldAutoCapitalize(
+            proxy: UIKitTextDocumentProxyAdapter(proxy),
+            autoCapitalizeEnabled: autoCapitalizeEnabled
+        )
     }
 }
