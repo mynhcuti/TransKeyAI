@@ -1,5 +1,8 @@
 name: Backend CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -9,9 +12,10 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - ".github/workflows/backend-ci.yml"
 
 jobs:
-  test-backend:
+  backend-verify:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -20,19 +24,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js LTS
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies cleanly from lockfile
+        run: npm ci
 
-      - name: TypeScript strict typecheck
+      - name: Lint TypeScript sources and tests
+        run: npm run lint
+
+      - name: Strict TypeScript typecheck
         run: npm run typecheck
 
-      - name: Build TypeScript
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Run integration tests
+        run: npm run test:integration
+
+      - name: Build production output
         run: npm run build
 
-      - name: Run automated test suite
-        run: npm test
+      - name: Audit production dependencies
+        run: npm audit --omit=dev

@@ -1,0 +1,345 @@
+openapi: 3.1.0
+info:
+  title: TransKey AI Backend REST API
+  version: 0.2.0
+  description: >-
+    Privacy-first Vietnamese-to-Chinese translation REST API for the native iOS
+    TransKey AI Custom Keyboard Extension.
+
+
+    **Milestone 4 scope**: Provides versioned endpoints, strict validation,
+    configurable authentication boundary, fixed-window rate limiting, privacy-safe
+    structured logging, and a deterministic `MockTranslationProvider` for development
+    and testing. Production AI provider integration (Gemini / OpenAI-compatible) is
+    deferred to Milestone 5.
+
+
+    **Privacy guarantees**: No user text or translated output is logged or persisted.
+    Translation runs exclusively upon explicit user action in the iOS keyboard.
+servers:
+  - url: http://127.0.0.1:3000
+    description: Local development server (explicit mock mode)
+  - url: https://api.transkeyai.example.com
+    description: Production HTTPS deployment (placeholder)
+tags:
+  - name: Health
+    description: Service liveness endpoints
+  - name: Translation
+    description: One-way Vietnamese-to-Chinese translation
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service liveness check
+      description: >-
+        Confirms service availability without requiring authentication and without
+        exposing secrets or infrastructure internals.
+      responses:
+        "200":
+          description: Service is running
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /v1/health:
+    get:
+      tags: [Health]
+      summary: Versioned service liveness check
+      description: Identical to `/health` under the `/v1` API prefix.
+      responses:
+        "200":
+          description: Service is running
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /v1/translate:
+    post:
+      tags: [Translation]
+      summary: Translate Vietnamese text into Chinese
+      description: >-
+        Explicitly translates Vietnamese (`vi`) text into Simplified Chinese (`zh-CN`,
+        default) or Traditional Chinese (`zh-TW`). Rejects unsupported language pairs,
+        unknown fields (including client-supplied provider names), empty text, and
+        oversized input without silent truncation.
+      security:
+        - {}
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslateRequest"
+            examples:
+              simplifiedChineseDefault:
+                summary: Vietnamese to Simplified Chinese (gaming lobby greeting)
+                value:
+                  text: "Xin chào, bạn có muốn lập đội cùng tôi không?"
+                  source_language: "vi"
+                  target_language: "zh-CN"
+                  tone: "natural"
+              gamingCallout:
+                summary: Vietnamese gaming callout
+                value:
+                  text: "Tập trung đánh boss"
+                  source_language: "vi"
+                  target_language: "zh-CN"
+                  tone: "gaming"
+      responses:
+        "200":
+          description: Translation completed
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+            X-RateLimit-Limit:
+              schema:
+                type: integer
+            X-RateLimit-Remaining:
+              schema:
+                type: integer
+            X-RateLimit-Reset:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranslateResponse"
+              examples:
+                mockSuccess:
+                  summary: Deterministic mock translation response
+                  value:
+                    success: true
+                    translated_text: "你好，你想和我组队吗？"
+                    source_language: "vi"
+                    target_language: "zh-CN"
+                    request_id: "550e8400-e29b-41d4-a716-446655440000"
+                    provider: "mock"
+                    is_mock: true
+        "400":
+          description: Invalid JSON, validation failure, or unsupported language pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              examples:
+                validationError:
+                  value:
+                    success: false
+                    request_id: "550e8400-e29b-41d4-a716-446655440000"
+                    error:
+                      code: "VALIDATION_ERROR"
+                      message: "text: text must not be empty"
+                unsupportedLanguagePair:
+                  value:
+                    success: false
+                    request_id: "550e8400-e29b-41d4-a716-446655440000"
+                    error:
+                      code: "UNSUPPORTED_LANGUAGE_PAIR"
+                      message: "Only one-way Vietnamese (vi) to Chinese (zh-CN, zh-TW) translation is supported."
+        "401":
+          description: Missing or invalid authentication credentials when `AUTH_MODE=bearer`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "413":
+          description: Raw JSON request body exceeds `MAX_BODY_BYTES` (default 32768 bytes)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "415":
+          description: Request Content-Type is not `application/json`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Per-client rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+            X-RateLimit-Limit:
+              schema:
+                type: integer
+            X-RateLimit-Remaining:
+              schema:
+                type: integer
+            X-RateLimit-Reset:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "502":
+          description: Upstream translation provider error or empty output
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "503":
+          description: Translation provider is unconfigured (`TRANSLATION_PROVIDER=none`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "504":
+          description: Translation provider exceeded `TRANSLATION_TIMEOUT_MS`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Unexpected internal server error (no stack trace exposed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        Required when `AUTH_MODE=bearer`. Uses constant-time comparison against
+        `BACKEND_API_SECRET`. Note: a static secret embedded in a public iOS binary
+        is not confidential; production mobile deployments should adopt Apple App
+        Attest or short-lived session tokens.
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - service
+        - version
+        - translation_available
+        - provider_mode
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: ["ok"]
+        service:
+          type: string
+          enum: ["transkey-ai-backend"]
+        version:
+          type: string
+          enum: ["v1"]
+        translation_available:
+          type: boolean
+        provider_mode:
+          type: string
+          enum: ["mock", "unconfigured", "configured"]
+        timestamp:
+          type: string
+          format: date-time
+    TranslateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Plain-text Vietnamese input (configurable max via `TRANSLATION_MAX_INPUT_LENGTH`).
+        source_language:
+          type: string
+          enum: ["vi"]
+          default: "vi"
+        target_language:
+          type: string
+          enum: ["zh-CN", "zh-TW"]
+          default: "zh-CN"
+        tone:
+          type: string
+          enum: ["natural", "casual", "polite", "gaming"]
+          default: "natural"
+    TranslateResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - translated_text
+        - source_language
+        - target_language
+        - request_id
+        - provider
+        - is_mock
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        translated_text:
+          type: string
+        source_language:
+          type: string
+          enum: ["vi"]
+        target_language:
+          type: string
+          enum: ["zh-CN", "zh-TW"]
+        request_id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        is_mock:
+          type: boolean
+          description: Explicitly `true` when produced by `MockTranslationProvider`.
+    ApiErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - request_id
+        - error
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        request_id:
+          type: string
+          format: uuid
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              enum:
+                - INVALID_JSON
+                - VALIDATION_ERROR
+                - UNSUPPORTED_LANGUAGE_PAIR
+                - AUTHENTICATION_REQUIRED
+                - INVALID_AUTHENTICATION
+                - NOT_FOUND
+                - PAYLOAD_TOO_LARGE
+                - UNSUPPORTED_MEDIA_TYPE
+                - RATE_LIMIT_EXCEEDED
+                - TRANSLATION_SERVICE_UNAVAILABLE
+                - PROVIDER_ERROR
+                - EMPTY_PROVIDER_RESPONSE
+                - PROVIDER_TIMEOUT
+                - INTERNAL_SERVER_ERROR
+            message:
+              type: string

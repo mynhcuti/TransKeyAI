@@ -1,9 +1,9 @@
-import type { TranslationProvider } from "../providers/TranslationProvider.js";
-import {
-  AppError,
-  type TranslateRequestPayload,
-  type TranslateSuccessResponse,
-} from "../types/translation.js";
+import type { TranslationProvider } from "../../providers/translation-provider.interface.js";
+import { AppError } from "../../utils/errors.js";
+import type {
+  TranslateRequestPayload,
+  TranslateSuccessResponse,
+} from "./translation.types.js";
 
 export interface TranslationServiceOptions {
   provider: TranslationProvider;
@@ -23,14 +23,33 @@ export class TranslationService {
     return this.provider.name;
   }
 
-  public async translate(payload: TranslateRequestPayload): Promise<TranslateSuccessResponse> {
+  public get isAvailable(): boolean {
+    return this.provider.isAvailable;
+  }
+
+  public get isMock(): boolean {
+    return this.provider.isMock;
+  }
+
+  public async translate(
+    payload: TranslateRequestPayload,
+    requestId: string
+  ): Promise<TranslateSuccessResponse> {
+    if (!this.provider.isAvailable) {
+      throw new AppError(
+        503,
+        "TRANSLATION_SERVICE_UNAVAILABLE",
+        "Translation service is currently unavailable."
+      );
+    }
+
     const controller = new AbortController();
     const timeoutHandle = setTimeout(() => {
       controller.abort();
     }, this.timeoutMs);
 
     try {
-      const translatedText = await this.provider.translate(
+      const result = await this.provider.translate(
         {
           text: payload.text,
           sourceLanguage: payload.source_language,
@@ -40,16 +59,23 @@ export class TranslationService {
         controller.signal
       );
 
-      const trimmed = translatedText.trim();
-      if (!trimmed) {
-        throw new AppError(502, "EMPTY_PROVIDER_RESPONSE", "Translation returned empty text.");
+      const cleaned = result.translatedText.trim();
+      if (!cleaned) {
+        throw new AppError(
+          502,
+          "EMPTY_PROVIDER_RESPONSE",
+          "Translation provider returned an empty response."
+        );
       }
 
       return {
         success: true,
-        translated_text: trimmed,
+        translated_text: cleaned,
         source_language: payload.source_language,
         target_language: payload.target_language,
+        request_id: requestId,
+        provider: result.provider,
+        is_mock: result.isMock,
       };
     } catch (error: unknown) {
       if (error instanceof AppError) {
@@ -59,13 +85,13 @@ export class TranslationService {
         throw new AppError(
           504,
           "PROVIDER_TIMEOUT",
-          "Translation provider timed out. Please retry."
+          "Translation request timed out. Please retry."
         );
       }
       throw new AppError(
         502,
-        "PROVIDER_UNAVAILABLE",
-        "Translation provider failed to process the request."
+        "PROVIDER_ERROR",
+        "Translation provider could not process the request."
       );
     } finally {
       clearTimeout(timeoutHandle);

@@ -10,7 +10,7 @@ This document clearly separates what is validated locally on Windows, what is va
 | --- | --- | --- |
 | iOS Structural & Static Audit | `node scripts/validate-swift-layout.mjs` | Verifies required manifests, XML `.plist`/`.entitlements` balance, `NSExtension` keys, matching App Group entitlements, `ios/project.yml` targets/embedding/`INFOPLIST_FILE`/`CODE_SIGN_ENTITLEMENTS` preservation, Foundation-only `ios/Shared`, zero `UIApplication.shared` in `TransKeyKeyboard`, zero hardcoded secrets, and Swift lexical delimiter balance across all `.swift` files |
 | Agent Skills Audit | `node scripts/validate-skills.mjs` | Verifies `.agents/skills/*/SKILL.md` structure, YAML frontmatter, required sections, cross-references in `AGENTS.md` and `.agents/README.md`, and conflict guards |
-| Backend TypeScript & Tests | `cd backend && npm run typecheck && npm run build && npm test && npm audit --omit=dev` | Verifies existing backend compilation, Vitest/Supertest tests, and 0 production vulnerabilities |
+| Backend Lint, TypeScript, Unit & Integration Tests | `cd backend && npm run lint && npm run typecheck && npm run test:unit && npm run test:integration && npm run build && npm audit --omit=dev` | Verifies Fastify backend ESLint rules, strict TypeScript compilation, 32 unit tests (`tests/unit/`), 12 Fastify `inject` integration tests (`tests/integration/`), production build, and 0 production vulnerabilities |
 
 ---
 

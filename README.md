@@ -22,10 +22,10 @@ TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputV
   - Target Chinese variant (`zh-CN` Simplified default, `zh-TW` Traditional), translation tone (`natural`, `casual`, `polite`, `gaming`), Telex toggle, and backend endpoint settings synced via **App Groups**.
   - Built-in Translation Sandbox to verify keyboard behavior immediately.
   - Clear Privacy disclosure.
-- **Privacy-First Translation Backend (`backend/`)**:
-  - Node.js + TypeScript (strict mode) + Express REST API (`POST /v1/translate`, `GET /health`).
-  - Provider abstraction (`TranslationProvider`) with production adapters for **Google Gemini** and **OpenAI-compatible** APIs, plus a **Mock** provider for offline development.
-  - Input validation, per-IP rate limiting, request timeouts, and structured logging that **never logs user text or translations**.
+- **Privacy-First Translation Backend (`backend/` — Milestone 4)**:
+  - Node.js LTS + strict TypeScript + **Fastify 5** REST API (`GET /health`, `GET /v1/health`, `POST /v1/translate`) with OpenAPI 3.1 specification (`backend/docs/openapi.yaml`) and multi-stage non-root `Dockerfile`.
+  - Strict Zod input validation, explicit `TranslationProvider` abstraction with deterministic `MockTranslationProvider` (dev/test only) and fail-closed `UnavailableTranslationProvider` (`503`), configurable `RequestAuthenticator` boundary, fixed-window rate limiting, HTTP security headers, and structured logging that **never logs user text, translations, or credentials**.
+  - Real AI provider integration (Gemini / OpenAI-compatible) is scheduled for Milestone 5.
 - **Reproducible Remote macOS Build**:
   - `ios/project.yml` (XcodeGen specification) + `.github/workflows/ios-build.yml` for automated macOS builds, Swift unit tests, and Xcode compilation without requiring a local Mac.
 
@@ -58,18 +58,20 @@ TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputV
 
 ## Quick Start
 
-### 1. Run and Test the Backend (Windows / macOS / Linux)
+### 1. Run and Test the Backend (Windows PowerShell / macOS / Linux)
 
-```bash
+```powershell
 cd backend
-cp .env.example .env
-npm install
-npm test
+Copy-Item .env.example .env
+npm ci
+npm run lint
 npm run typecheck
+npm test
+npm run build
 npm run dev
 ```
 
-By default `.env.example` starts with `TRANSLATION_PROVIDER=mock` so you can test the full API immediately without credentials. Switch to `gemini` or `openai` and provide your API key in `.env` for live AI translation.
+By default `backend/.env.example` sets `TRANSLATION_PROVIDER=mock` and `AUTH_MODE=disabled` for explicit local development without external API keys. Production mode rejects both `TRANSLATION_PROVIDER=mock` and `AUTH_MODE=disabled` at startup. See [backend/README.md](backend/README.md) and [docs/MILESTONE-4-BACKEND.md](docs/MILESTONE-4-BACKEND.md).
 
 ### 2. Validate iOS Project Structure & Agent Skills Locally (Windows)
 
@@ -102,6 +104,8 @@ This repository ships with 10 specialized project-level Antigravity skills under
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, targets, data flow, buffer & security design |
 | [docs/MILESTONE-1-KEYBOARD.md](docs/MILESTONE-1-KEYBOARD.md) | Milestone 1 native keyboard foundation, state machine, Telex & audit fixes |
 | [docs/MILESTONE-3-TRANSLATION-UI.md](docs/MILESTONE-3-TRANSLATION-UI.md) | Milestone 3 translation mode UI/UX, state flow, safe Insert/Replace, mock boundary |
+| [docs/MILESTONE-4-BACKEND.md](docs/MILESTONE-4-BACKEND.md) | Milestone 4 Fastify REST API, auth boundary, rate limiting, OpenAPI & Docker |
+| [backend/README.md](backend/README.md) | Backend local setup on Windows PowerShell, scripts, security & Docker guide |
 | [docs/IOS-SETUP.md](docs/IOS-SETUP.md) | macOS XcodeGen setup, signing, App Groups, and iPhone keyboard enablement |
 | [docs/TESTING.md](docs/TESTING.md) | Windows static checks, macOS XCTest suites, and physical iPhone test matrix |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Environment audit, Windows/macOS split workflow, local validation |

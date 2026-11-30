@@ -34,6 +34,44 @@ final class TranslationModelsTests: XCTestCase {
         XCTAssertEqual(decoded.translatedText, "你好，你好吗？")
         XCTAssertEqual(decoded.sourceLanguage, .vietnamese)
         XCTAssertEqual(decoded.targetLanguage, .simplifiedChinese)
+        XCTAssertNil(decoded.requestId)
+        XCTAssertNil(decoded.isMock)
+    }
+
+    func testDecodesMilestone4BackendSuccessAndErrorEnvelopes() throws {
+        let successRaw = """
+        {
+          "success": true,
+          "translated_text": "你好，你想和我组队吗？",
+          "source_language": "vi",
+          "target_language": "zh-CN",
+          "request_id": "550e8400-e29b-41d4-a716-446655440000",
+          "provider": "mock",
+          "is_mock": true
+        }
+        """.data(using: .utf8)!
+
+        let success = try JSONDecoder().decode(TranslationResponse.self, from: successRaw)
+        XCTAssertEqual(success.translatedText, "你好，你想和我组队吗？")
+        XCTAssertEqual(success.requestId, "550e8400-e29b-41d4-a716-446655440000")
+        XCTAssertEqual(success.provider, "mock")
+        XCTAssertEqual(success.isMock, true)
+
+        let errorRaw = """
+        {
+          "success": false,
+          "request_id": "550e8400-e29b-41d4-a716-446655440000",
+          "error": {
+            "code": "TRANSLATION_SERVICE_UNAVAILABLE",
+            "message": "Translation service is currently unavailable."
+          }
+        }
+        """.data(using: .utf8)!
+
+        let envelope = try JSONDecoder().decode(TranslationAPIErrorEnvelope.self, from: errorRaw)
+        XCTAssertFalse(envelope.success)
+        XCTAssertEqual(envelope.requestId, "550e8400-e29b-41d4-a716-446655440000")
+        XCTAssertEqual(envelope.error.code, "TRANSLATION_SERVICE_UNAVAILABLE")
     }
 
     func testSettingsURLValidationAndSecurityWarning() {

@@ -1,57 +1,74 @@
-import express, { type Express } from "express";
-import helmet from "helmet";
+import Fastify, { type FastifyInstance } from "fastify";
 import type { AppConfig } from "./config/env.js";
-import { errorHandler } from "./middleware/errorHandler.js";
-import { createRateLimiter } from "./middleware/rateLimiter.js";
-import { createRequestLogger, type LogWriter } from "./middleware/requestLogger.js";
-import { createTranslationProvider } from "./providers/providerFactory.js";
-import type { TranslationProvider } from "./providers/TranslationProvider.js";
-import { createHealthRouter } from "./routes/healthRoutes.js";
-import { createTranslateRouter } from "./routes/translateRoutes.js";
-import { TranslationService } from "./services/translationService.js";
-import { AppError } from "./types/translation.js";
+import { registerErrorHandlers } from "./middleware/error-handler.js";
+import { generateRequestId, registerRequestContext } from "./middleware/request-context.js";
+import { registerHealthRoutes } from "./modules/health/health.routes.js";
+import { registerTranslationRoutes } from "./modules/translation/translation.routes.js";
+import { TranslationService } from "./modules/translation/translation.service.js";
+import {
+  createAuthenticator,
+  createAuthPreHandler,
+  type RequestAuthenticator,
+} from "./plugins/auth.js";
+import {
+  createRateLimitPreHandler,
+  InMemoryFixedWindowRateLimiter,
+} from "./plugins/rate-limit.js";
+import { registerSecurityHeaders } from "./plugins/security.js";
+import { createTranslationProvider } from "./providers/provider.factory.js";
+import type { TranslationProvider } from "./providers/translation-provider.interface.js";
+import { createStructuredLogger, type LogWriter } from "./utils/logger.js";
 
-export interface CreateAppOptions {
+export interface BuildAppOptions {
   config: AppConfig;
   provider?: TranslationProvider;
+  authenticator?: RequestAuthenticator;
   logWriter?: LogWriter;
   rateLimiterNow?: () => number;
 }
 
-export function createApp(options: CreateAppOptions): Express {
-  const app = express();
-  app.disable("x-powered-by");
+export function buildApp(options: BuildAppOptions): FastifyInstance {
+  const { config } = options;
 
-  const provider = options.provider ?? createTranslationProvider(options.config);
-  const translationService = new TranslationService({
-    provider,
-    timeoutMs: options.config.PROVIDER_TIMEOUT_MS,
+  const app = Fastify({
+    // Disable Fastify's default raw logger so headers/bodies are never printed;
+    // all logging goes through our privacy-safe structured request context logger.
+    logger: false,
+    bodyLimit: config.MAX_BODY_BYTES,
+    trustProxy: config.TRUST_PROXY,
+    genReqId: generateRequestId,
+    requestTimeout: config.TRANSLATION_TIMEOUT_MS + 5000,
+    connectionTimeout: 10000,
   });
 
-  app.use(helmet());
-  app.use(express.json({ limit: "32kb" }));
-  app.use(createRequestLogger(options.logWriter));
-
-  app.use(createHealthRouter(provider.name));
-
-  const rateLimiter = createRateLimiter({
-    windowMs: options.config.RATE_LIMIT_WINDOW_MS,
-    maxRequests: options.config.RATE_LIMIT_MAX_REQUESTS,
+  const logger = createStructuredLogger(config.LOG_LEVEL, options.logWriter);
+  const provider = options.provider ?? createTranslationProvider(config);
+  const authenticator = options.authenticator ?? createAuthenticator(config);
+  const translationService = new TranslationService({
+    provider,
+    timeoutMs: config.TRANSLATION_TIMEOUT_MS,
+  });
+  const rateLimiter = new InMemoryFixedWindowRateLimiter({
+    windowMs: config.RATE_LIMIT_WINDOW_MS,
+    maxRequests: config.RATE_LIMIT_MAX,
     now: options.rateLimiterNow,
   });
 
-  app.use(
-    "/v1",
-    rateLimiter,
-    createTranslateRouter(translationService, options.config.MAX_TEXT_LENGTH)
-  );
+  registerSecurityHeaders(app, { isProduction: config.NODE_ENV === "production" });
+  registerRequestContext(app, logger);
+  registerErrorHandlers(app);
 
-  // 404 fallback
-  app.use((_req, _res, next) => {
-    next(new AppError(404, "NOT_FOUND", "Endpoint not found."));
+  registerHealthRoutes(app, {
+    isAvailable: translationService.isAvailable,
+    isMock: translationService.isMock,
   });
 
-  app.use(errorHandler);
+  registerTranslationRoutes(app, {
+    translationService,
+    maxInputLength: config.TRANSLATION_MAX_INPUT_LENGTH,
+    authHook: createAuthPreHandler(authenticator),
+    rateLimitHook: createRateLimitPreHandler(rateLimiter, config.TRUST_PROXY),
+  });
 
   return app;
 }

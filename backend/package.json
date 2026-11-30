@@ -1,30 +1,35 @@
 {
   "name": "transkey-ai-backend",
-  "version": "0.1.0",
-  "description": "Privacy-first Vietnamese-to-Chinese translation backend for TransKey AI iOS Keyboard",
+  "version": "0.2.0",
+  "description": "Privacy-first Vietnamese-to-Chinese Fastify REST API backend for TransKey AI iOS Keyboard",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
     "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
     "test:watch": "vitest"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "helmet": "^8.0.0",
+    "fastify": "^5.2.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/express": "^5.0.0",
-    "@types/node": "^22.13.4",
-    "@types/supertest": "^6.0.2",
-    "supertest": "^7.0.0",
+    "@eslint/js": "^9.22.0",
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.6"
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^3.0.9"
   }
 }

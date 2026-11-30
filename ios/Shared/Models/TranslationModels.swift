@@ -31,17 +31,26 @@ public struct TranslationResponse: Codable, Equatable, Sendable {
     public let translatedText: String
     public let sourceLanguage: SourceLanguage
     public let targetLanguage: TargetLanguage
+    public let requestId: String?
+    public let provider: String?
+    public let isMock: Bool?
 
     public init(
         success: Bool,
         translatedText: String,
         sourceLanguage: SourceLanguage,
-        targetLanguage: TargetLanguage
+        targetLanguage: TargetLanguage,
+        requestId: String? = nil,
+        provider: String? = nil,
+        isMock: Bool? = nil
     ) {
         self.success = success
         self.translatedText = translatedText
         self.sourceLanguage = sourceLanguage
         self.targetLanguage = targetLanguage
+        self.requestId = requestId
+        self.provider = provider
+        self.isMock = isMock
     }
 
     enum CodingKeys: String, CodingKey {
@@ -49,6 +58,9 @@ public struct TranslationResponse: Codable, Equatable, Sendable {
         case translatedText = "translated_text"
         case sourceLanguage = "source_language"
         case targetLanguage = "target_language"
+        case requestId = "request_id"
+        case provider
+        case isMock = "is_mock"
     }
 }
 
@@ -59,7 +71,14 @@ public struct TranslationAPIErrorEnvelope: Codable, Equatable, Sendable {
     }
 
     public let success: Bool
+    public let requestId: String?
     public let error: ErrorDetail
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case requestId = "request_id"
+        case error
+    }
 }
 
 public enum TranslationClientError: Error, Equatable, LocalizedError, Sendable {
