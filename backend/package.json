@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
+    "test:live": "vitest run --include tests/live/**/*.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

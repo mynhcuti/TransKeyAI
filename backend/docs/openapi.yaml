@@ -1,21 +1,24 @@
 openapi: 3.1.0
 info:
   title: TransKey AI Backend REST API
-  version: 0.2.0
+  version: 0.3.0
   description: >-
     Privacy-first Vietnamese-to-Chinese translation REST API for the native iOS
     TransKey AI Custom Keyboard Extension.
 
 
-    **Milestone 4 scope**: Provides versioned endpoints, strict validation,
-    configurable authentication boundary, fixed-window rate limiting, privacy-safe
-    structured logging, and a deterministic `MockTranslationProvider` for development
-    and testing. Production AI provider integration (Gemini / OpenAI-compatible) is
-    deferred to Milestone 5.
+    **Milestone 5 scope**: Supports official Google Gemini (`gemini`) and
+    OpenAI-compatible Chat Completions (`openai-compatible`) translation providers
+    behind the `TranslationProvider` abstraction, alongside `MockTranslationProvider`
+    for zero-key development/CI and fail-closed `UnavailableTranslationProvider`.
+    Includes specialized Vietnamese-to-Chinese conversational & gaming prompt
+    engineering, prompt-injection isolation, bounded retries, normalized errors,
+    rate limiting, and privacy-safe structured logging.
 
 
     **Privacy guarantees**: No user text or translated output is logged or persisted.
-    Translation runs exclusively upon explicit user action in the iOS keyboard.
+    API keys remain strictly backend-only. Translation runs exclusively upon explicit
+    user action in the iOS keyboard.
 servers:
   - url: http://127.0.0.1:3000
     description: Local development server (explicit mock mode)
@@ -337,6 +340,10 @@ components:
                 - UNSUPPORTED_MEDIA_TYPE
                 - RATE_LIMIT_EXCEEDED
                 - TRANSLATION_SERVICE_UNAVAILABLE
+                - PROVIDER_AUTH_FAILED
+                - PROVIDER_RATE_LIMITED
+                - PROVIDER_QUOTA_EXCEEDED
+                - INVALID_PROVIDER_RESPONSE
                 - PROVIDER_ERROR
                 - EMPTY_PROVIDER_RESPONSE
                 - PROVIDER_TIMEOUT

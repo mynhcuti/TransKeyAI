@@ -22,10 +22,10 @@ TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputV
   - Target Chinese variant (`zh-CN` Simplified default, `zh-TW` Traditional), translation tone (`natural`, `casual`, `polite`, `gaming`), Telex toggle, and backend endpoint settings synced via **App Groups**.
   - Built-in Translation Sandbox to verify keyboard behavior immediately.
   - Clear Privacy disclosure.
-- **Privacy-First Translation Backend (`backend/` — Milestone 4)**:
+- **Privacy-First Translation Backend (`backend/` — Milestones 4 & 5)**:
   - Node.js LTS + strict TypeScript + **Fastify 5** REST API (`GET /health`, `GET /v1/health`, `POST /v1/translate`) with OpenAPI 3.1 specification (`backend/docs/openapi.yaml`) and multi-stage non-root `Dockerfile`.
-  - Strict Zod input validation, explicit `TranslationProvider` abstraction with deterministic `MockTranslationProvider` (dev/test only) and fail-closed `UnavailableTranslationProvider` (`503`), configurable `RequestAuthenticator` boundary, fixed-window rate limiting, HTTP security headers, and structured logging that **never logs user text, translations, or credentials**.
-  - Real AI provider integration (Gemini / OpenAI-compatible) is scheduled for Milestone 5.
+  - Real AI translation adapters for **Google Gemini** (`x-goog-api-key` header) and **OpenAI-compatible Chat Completions** endpoints behind `TranslationProvider`, plus deterministic `MockTranslationProvider` (dev/test only) and fail-closed `UnavailableTranslationProvider` (`503`).
+  - Specialized Vietnamese → Chinese (`zh-CN` / `zh-TW`) conversational & gaming prompt engineering (`natural`, `casual`, `polite`, `gaming`), prompt-injection isolation, safe output normalization, bounded retries, strict Zod validation, configurable auth boundary, fixed-window rate limiting, and privacy-safe structured logging (never logs user text, translations, or API keys).
 - **Reproducible Remote macOS Build**:
   - `ios/project.yml` (XcodeGen specification) + `.github/workflows/ios-build.yml` for automated macOS builds, Swift unit tests, and Xcode compilation without requiring a local Mac.
 
@@ -105,6 +105,7 @@ This repository ships with 10 specialized project-level Antigravity skills under
 | [docs/MILESTONE-1-KEYBOARD.md](docs/MILESTONE-1-KEYBOARD.md) | Milestone 1 native keyboard foundation, state machine, Telex & audit fixes |
 | [docs/MILESTONE-3-TRANSLATION-UI.md](docs/MILESTONE-3-TRANSLATION-UI.md) | Milestone 3 translation mode UI/UX, state flow, safe Insert/Replace, mock boundary |
 | [docs/MILESTONE-4-BACKEND.md](docs/MILESTONE-4-BACKEND.md) | Milestone 4 Fastify REST API, auth boundary, rate limiting, OpenAPI & Docker |
+| [docs/MILESTONE-5-AI-PROVIDERS.md](docs/MILESTONE-5-AI-PROVIDERS.md) | Milestone 5 Gemini & OpenAI-compatible adapters, prompt engineering & evaluation dataset |
 | [backend/README.md](backend/README.md) | Backend local setup on Windows PowerShell, scripts, security & Docker guide |
 | [docs/IOS-SETUP.md](docs/IOS-SETUP.md) | macOS XcodeGen setup, signing, App Groups, and iPhone keyboard enablement |
 | [docs/TESTING.md](docs/TESTING.md) | Windows static checks, macOS XCTest suites, and physical iPhone test matrix |

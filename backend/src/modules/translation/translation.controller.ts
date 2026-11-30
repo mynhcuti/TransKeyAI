@@ -18,7 +18,17 @@ export function createTranslateController(
     request.transkeyMeta.targetLanguage = payload.target_language;
     request.transkeyMeta.textLength = payload.text.length;
 
-    const response = await translationService.translate(payload, request.id);
-    reply.code(200).send(response);
+    const execution = await translationService.translateWithMetadata(payload, request.id);
+    if (execution.usage?.promptTokens !== undefined) {
+      request.transkeyMeta.promptTokens = execution.usage.promptTokens;
+    }
+    if (execution.usage?.completionTokens !== undefined) {
+      request.transkeyMeta.completionTokens = execution.usage.completionTokens;
+    }
+    if (execution.usage?.totalTokens !== undefined) {
+      request.transkeyMeta.totalTokens = execution.usage.totalTokens;
+    }
+
+    reply.code(200).send(execution.response);
   };
 }

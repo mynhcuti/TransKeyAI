@@ -8,6 +8,9 @@ export interface TransKeyRequestMeta {
   sourceLanguage?: string;
   targetLanguage?: string;
   textLength?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
   errorCode?: string;
 }
 
@@ -62,6 +65,15 @@ export function registerRequestContext(
     }
     if (meta?.textLength !== undefined) {
       fields.textLength = meta.textLength;
+    }
+    if (meta?.promptTokens !== undefined) {
+      fields.promptTokens = meta.promptTokens;
+    }
+    if (meta?.completionTokens !== undefined) {
+      fields.completionTokens = meta.completionTokens;
+    }
+    if (meta?.totalTokens !== undefined) {
+      fields.totalTokens = meta.totalTokens;
     }
     if (meta?.errorCode !== undefined) {
       fields.errorCode = meta.errorCode;

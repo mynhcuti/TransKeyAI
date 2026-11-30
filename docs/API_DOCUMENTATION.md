@@ -11,7 +11,7 @@ Formal OpenAPI 3.1 specification: [backend/docs/openapi.yaml](../backend/docs/op
 
 `GET /health` and `GET /v1/health`
 
-Returns service liveness and provider availability without requiring authentication or exposing secrets/infrastructure internals.
+Returns service liveness and provider availability without requiring authentication or exposing secrets, model names, or upstream URLs.
 
 ### Example Response (`200 OK`)
 
@@ -21,10 +21,12 @@ Returns service liveness and provider availability without requiring authenticat
   "service": "transkey-ai-backend",
   "version": "v1",
   "translation_available": true,
-  "provider_mode": "mock",
-  "timestamp": "2026-11-30T07:00:00.000Z"
+  "provider_mode": "configured",
+  "timestamp": "2026-11-30T07:30:00.000Z"
 }
 ```
+
+`provider_mode` is one of `"mock"`, `"configured"` (`gemini` or `openai-compatible`), or `"unconfigured"` (`none`).
 
 ---
 
@@ -71,8 +73,8 @@ Unknown fields (including client-supplied provider names) are rejected (`strict`
   "source_language": "vi",
   "target_language": "zh-CN",
   "request_id": "550e8400-e29b-41d4-a716-446655440000",
-  "provider": "mock",
-  "is_mock": true
+  "provider": "gemini",
+  "is_mock": false
 }
 ```
 
@@ -110,10 +112,15 @@ All error responses across all endpoints share one consistent envelope:
 | `404` | `NOT_FOUND` | Unknown endpoint |
 | `413` | `PAYLOAD_TOO_LARGE` | Raw JSON body exceeds `MAX_BODY_BYTES` (default `32768`) |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Non-JSON `Content-Type` |
-| `429` | `RATE_LIMIT_EXCEEDED` | Client exceeded rate limit window |
-| `502` | `PROVIDER_ERROR` / `EMPTY_PROVIDER_RESPONSE` | Provider failed or returned empty text |
+| `429` | `RATE_LIMIT_EXCEEDED` | Client exceeded backend rate limit window |
+| `429` | `PROVIDER_RATE_LIMITED` | Upstream AI provider rate limited the request (includes `Retry-After` when available) |
+| `502` | `PROVIDER_AUTH_FAILED` | Upstream AI provider rejected server credentials (never leaks API key) |
+| `502` | `INVALID_PROVIDER_RESPONSE` | Upstream AI provider returned malformed JSON or missing output structure |
+| `502` | `EMPTY_PROVIDER_RESPONSE` | Upstream AI provider returned empty translation text |
+| `502` | `PROVIDER_ERROR` | Upstream AI provider failed or returned an unexpected error |
 | `503` | `TRANSLATION_SERVICE_UNAVAILABLE` | No provider configured (`TRANSLATION_PROVIDER=none`) |
-| `504` | `PROVIDER_TIMEOUT` | Provider exceeded `TRANSLATION_TIMEOUT_MS` |
+| `503` | `PROVIDER_QUOTA_EXCEEDED` | Upstream AI provider quota / billing limit exhausted |
+| `504` | `PROVIDER_TIMEOUT` | Upstream AI provider exceeded configured timeout |
 | `500` | `INTERNAL_SERVER_ERROR` | Unexpected internal server error (no stack traces leaked) |
 
 ---
@@ -126,9 +133,21 @@ All error responses across all endpoints share one consistent envelope:
 | `HOST` | Bind host | `127.0.0.1` (`0.0.0.0` in Docker) |
 | `PORT` | HTTP listen port | `3000` |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `silent` | `info` |
-| `TRANSLATION_PROVIDER` | `mock` (dev/test only; rejected in prod) or `none` (503 fail-closed) | `none` |
+| `TRANSLATION_PROVIDER` | `mock` (dev/test only), `gemini`, `openai-compatible`, or `none` | `none` |
+| `GEMINI_API_KEY` | Required when `TRANSLATION_PROVIDER=gemini` (sent via `x-goog-api-key` header) | `""` |
+| `GEMINI_MODEL` | Required when `TRANSLATION_PROVIDER=gemini` (never hardcoded in logic; e.g., `gemini-2.5-flash-lite`) | `""` |
+| `GEMINI_BASE_URL` | Google Gemini REST API base URL | `https://generativelanguage.googleapis.com/v1beta` |
+| `GEMINI_TIMEOUT_MS` | Gemini request abort timeout (ms) | `15000` |
+| `GEMINI_MAX_OUTPUT_TOKENS` | Output token cap for cost control | `1024` |
+| `OPENAI_COMPATIBLE_API_KEY` | Required when `TRANSLATION_PROVIDER=openai-compatible` | `""` |
+| `OPENAI_COMPATIBLE_BASE_URL` | Required base URL (e.g., `https://api.openai.com/v1`, DeepSeek, OpenRouter, Groq) | `""` |
+| `OPENAI_COMPATIBLE_MODEL` | Required model name (e.g., `gpt-4o-mini`, `deepseek-chat`) | `""` |
+| `OPENAI_COMPATIBLE_TIMEOUT_MS` | OpenAI-compatible request abort timeout (ms) | `15000` |
+| `OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS` | Output token cap for cost control | `1024` |
+| `PROVIDER_MAX_RETRIES` | Max bounded retries for transient `429`/`5xx`/network errors (`0..3`) | `2` |
+| `PROVIDER_RETRY_BASE_DELAY_MS` | Exponential backoff base delay with jitter (ms) | `250` |
 | `TRANSLATION_MAX_INPUT_LENGTH` | Max trimmed input characters | `1000` |
-| `TRANSLATION_TIMEOUT_MS` | Provider abort timeout (ms) | `12000` |
+| `TRANSLATION_TIMEOUT_MS` | Default timeout for mock/fallback providers (ms) | `15000` |
 | `MAX_BODY_BYTES` | Max raw request payload bytes | `32768` |
 | `RATE_LIMIT_MAX` | Max requests per window per client | `60` |
 | `RATE_LIMIT_WINDOW_MS` | Fixed rate-limit window (ms) | `60000` |

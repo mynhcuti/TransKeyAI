@@ -10,7 +10,7 @@ const LOG_LEVEL_WEIGHT: Record<LogLevel, number> = {
 };
 
 const SENSITIVE_KEY_PATTERN =
-  /^(text|source_?text|translated_?text|body|payload|authorization|cookie|set-cookie|x-api-key|api_?key|secret|token|password|credential|backend_api_secret)$/i;
+  /^(text|source_?text|translated_?text|body|payload|prompt|messages|contents|system_?instruction|authorization|cookie|set-cookie|x-api-key|x-goog-api-key|api_?key|secret|token|password|credential|backend_api_secret|gemini_api_key|openai_compatible_api_key)$/i;
 
 export const REDACTED_VALUE = "[REDACTED]";
 

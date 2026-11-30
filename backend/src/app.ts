@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import type { AppConfig } from "./config/env.js";
+import { resolveActiveProviderTimeoutMs, type AppConfig } from "./config/env.js";
 import { registerErrorHandlers } from "./middleware/error-handler.js";
 import { generateRequestId, registerRequestContext } from "./middleware/request-context.js";
 import { registerHealthRoutes } from "./modules/health/health.routes.js";
@@ -15,6 +15,7 @@ import {
   InMemoryFixedWindowRateLimiter,
 } from "./plugins/rate-limit.js";
 import { registerSecurityHeaders } from "./plugins/security.js";
+import type { FetchLike } from "./providers/gemini-translation.provider.js";
 import { createTranslationProvider } from "./providers/provider.factory.js";
 import type { TranslationProvider } from "./providers/translation-provider.interface.js";
 import { createStructuredLogger, type LogWriter } from "./utils/logger.js";
@@ -22,6 +23,7 @@ import { createStructuredLogger, type LogWriter } from "./utils/logger.js";
 export interface BuildAppOptions {
   config: AppConfig;
   provider?: TranslationProvider;
+  fetchFn?: FetchLike;
   authenticator?: RequestAuthenticator;
   logWriter?: LogWriter;
   rateLimiterNow?: () => number;
@@ -29,6 +31,7 @@ export interface BuildAppOptions {
 
 export function buildApp(options: BuildAppOptions): FastifyInstance {
   const { config } = options;
+  const providerTimeoutMs = resolveActiveProviderTimeoutMs(config);
 
   const app = Fastify({
     // Disable Fastify's default raw logger so headers/bodies are never printed;
@@ -37,16 +40,17 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     bodyLimit: config.MAX_BODY_BYTES,
     trustProxy: config.TRUST_PROXY,
     genReqId: generateRequestId,
-    requestTimeout: config.TRANSLATION_TIMEOUT_MS + 5000,
+    requestTimeout: providerTimeoutMs + 5000,
     connectionTimeout: 10000,
   });
 
   const logger = createStructuredLogger(config.LOG_LEVEL, options.logWriter);
-  const provider = options.provider ?? createTranslationProvider(config);
+  const provider =
+    options.provider ?? createTranslationProvider(config, { fetchFn: options.fetchFn });
   const authenticator = options.authenticator ?? createAuthenticator(config);
   const translationService = new TranslationService({
     provider,
-    timeoutMs: config.TRANSLATION_TIMEOUT_MS,
+    timeoutMs: providerTimeoutMs,
   });
   const rateLimiter = new InMemoryFixedWindowRateLimiter({
     windowMs: config.RATE_LIMIT_WINDOW_MS,

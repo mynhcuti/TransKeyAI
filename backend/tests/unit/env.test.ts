@@ -75,4 +75,76 @@ describe("loadConfig (environment validation)", () => {
       /Invalid environment configuration/
     );
   });
+
+  it("validates Gemini provider requirements and fails fast when key or model is missing", () => {
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "gemini",
+        GEMINI_MODEL: "gemini-2.5-flash-lite",
+      })
+    ).toThrow(/GEMINI_API_KEY is required/);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "gemini",
+        GEMINI_API_KEY: "test-gemini-key",
+      })
+    ).toThrow(/GEMINI_MODEL is required/);
+
+    const validGemini = loadConfig({
+      NODE_ENV: "production",
+      TRANSLATION_PROVIDER: "gemini",
+      GEMINI_API_KEY: "test-gemini-key",
+      GEMINI_MODEL: "gemini-2.5-flash-lite",
+      GEMINI_TIMEOUT_MS: "12000",
+      AUTH_MODE: "bearer",
+      BACKEND_API_SECRET: "s".repeat(40),
+    });
+    expect(validGemini.TRANSLATION_PROVIDER).toBe("gemini");
+    expect(validGemini.GEMINI_MODEL).toBe("gemini-2.5-flash-lite");
+    expect(validGemini.GEMINI_TIMEOUT_MS).toBe(12000);
+  });
+
+  it("validates OpenAI-compatible provider requirements and fails fast on missing fields", () => {
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "openai-compatible",
+        OPENAI_COMPATIBLE_BASE_URL: "https://api.openai.com/v1",
+        OPENAI_COMPATIBLE_MODEL: "gpt-4o-mini",
+      })
+    ).toThrow(/OPENAI_COMPATIBLE_API_KEY is required/);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "openai-compatible",
+        OPENAI_COMPATIBLE_API_KEY: "sk-test",
+        OPENAI_COMPATIBLE_MODEL: "gpt-4o-mini",
+      })
+    ).toThrow(/OPENAI_COMPATIBLE_BASE_URL must be a valid/);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "openai-compatible",
+        OPENAI_COMPATIBLE_API_KEY: "sk-test",
+        OPENAI_COMPATIBLE_BASE_URL: "https://api.openai.com/v1",
+      })
+    ).toThrow(/OPENAI_COMPATIBLE_MODEL is required/);
+
+    const validOpenAI = loadConfig({
+      NODE_ENV: "production",
+      TRANSLATION_PROVIDER: "openai-compatible",
+      OPENAI_COMPATIBLE_API_KEY: "sk-test",
+      OPENAI_COMPATIBLE_BASE_URL: "https://api.openai.com/v1/",
+      OPENAI_COMPATIBLE_MODEL: "gpt-4o-mini",
+      AUTH_MODE: "bearer",
+      BACKEND_API_SECRET: "s".repeat(40),
+    });
+    expect(validOpenAI.TRANSLATION_PROVIDER).toBe("openai-compatible");
+    expect(validOpenAI.OPENAI_COMPATIBLE_BASE_URL).toBe("https://api.openai.com/v1");
+  });
 });

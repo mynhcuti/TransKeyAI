@@ -1,4 +1,7 @@
-import type { TranslationProvider } from "../../providers/translation-provider.interface.js";
+import type {
+  ProviderTokenUsage,
+  TranslationProvider,
+} from "../../providers/translation-provider.interface.js";
 import { AppError } from "../../utils/errors.js";
 import type {
   TranslateRequestPayload,
@@ -8,6 +11,11 @@ import type {
 export interface TranslationServiceOptions {
   provider: TranslationProvider;
   timeoutMs: number;
+}
+
+export interface TranslationExecutionResult {
+  response: TranslateSuccessResponse;
+  usage?: ProviderTokenUsage;
 }
 
 export class TranslationService {
@@ -35,6 +43,14 @@ export class TranslationService {
     payload: TranslateRequestPayload,
     requestId: string
   ): Promise<TranslateSuccessResponse> {
+    const execution = await this.translateWithMetadata(payload, requestId);
+    return execution.response;
+  }
+
+  public async translateWithMetadata(
+    payload: TranslateRequestPayload,
+    requestId: string
+  ): Promise<TranslationExecutionResult> {
     if (!this.provider.isAvailable) {
       throw new AppError(
         503,
@@ -69,13 +85,16 @@ export class TranslationService {
       }
 
       return {
-        success: true,
-        translated_text: cleaned,
-        source_language: payload.source_language,
-        target_language: payload.target_language,
-        request_id: requestId,
-        provider: result.provider,
-        is_mock: result.isMock,
+        response: {
+          success: true,
+          translated_text: cleaned,
+          source_language: payload.source_language,
+          target_language: payload.target_language,
+          request_id: requestId,
+          provider: result.provider,
+          is_mock: result.isMock,
+        },
+        usage: result.usage,
       };
     } catch (error: unknown) {
       if (error instanceof AppError) {

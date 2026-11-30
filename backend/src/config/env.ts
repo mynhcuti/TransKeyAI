@@ -12,11 +12,35 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "silent"]).default("info"),
 
   // Explicit provider selection: "none" is safe default so mock never activates silently.
-  TRANSLATION_PROVIDER: z.enum(["mock", "none"]).default("none"),
+  TRANSLATION_PROVIDER: z
+    .enum(["mock", "none", "gemini", "openai-compatible"])
+    .default("none"),
 
   TRANSLATION_MAX_INPUT_LENGTH: z.coerce.number().int().min(10).max(5000).default(1000),
-  TRANSLATION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(12000),
+  TRANSLATION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(15000),
   MAX_BODY_BYTES: z.coerce.number().int().min(1024).max(262144).default(32768),
+
+  // Bounded retry policy for transient upstream errors (429 / 5xx / transient network).
+  PROVIDER_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
+  PROVIDER_RETRY_BASE_DELAY_MS: z.coerce.number().int().min(50).max(5000).default(250),
+
+  // Provider A: Google Gemini API (official REST generateContent endpoint)
+  GEMINI_API_KEY: z.string().optional().default(""),
+  GEMINI_MODEL: z.string().optional().default(""),
+  GEMINI_BASE_URL: z
+    .string()
+    .trim()
+    .url()
+    .default("https://generativelanguage.googleapis.com/v1beta"),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(15000),
+  GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(4096).default(1024),
+
+  // Provider B: OpenAI-compatible Chat Completions API
+  OPENAI_COMPATIBLE_API_KEY: z.string().optional().default(""),
+  OPENAI_COMPATIBLE_BASE_URL: z.string().optional().default(""),
+  OPENAI_COMPATIBLE_MODEL: z.string().optional().default(""),
+  OPENAI_COMPATIBLE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(15000),
+  OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(4096).default(1024),
 
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(60),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
@@ -30,6 +54,18 @@ export type AppConfig = z.infer<typeof EnvSchema>;
 
 export const MIN_API_SECRET_LENGTH = 32;
 
+export function resolveActiveProviderTimeoutMs(config: AppConfig): number {
+  switch (config.TRANSLATION_PROVIDER) {
+    case "gemini":
+      return config.GEMINI_TIMEOUT_MS;
+    case "openai-compatible":
+      return config.OPENAI_COMPATIBLE_TIMEOUT_MS;
+    case "mock":
+    case "none":
+      return config.TRANSLATION_TIMEOUT_MS;
+  }
+}
+
 export function loadConfig(rawEnv: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = EnvSchema.safeParse(rawEnv);
   if (!parsed.success) {
@@ -39,12 +75,12 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
 
-  const config = parsed.data;
+  let config = parsed.data;
 
   // Production safety: never silently serve mock translations in production.
   if (config.NODE_ENV === "production" && config.TRANSLATION_PROVIDER === "mock") {
     throw new Error(
-      "Invalid environment configuration: TRANSLATION_PROVIDER=mock is disallowed when NODE_ENV=production. Use TRANSLATION_PROVIDER=none until a production AI provider is configured in Milestone 5."
+      "Invalid environment configuration: TRANSLATION_PROVIDER=mock is disallowed when NODE_ENV=production. Configure gemini, openai-compatible, or none."
     );
   }
 
@@ -62,11 +98,78 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
         `Invalid environment configuration: BACKEND_API_SECRET must be at least ${MIN_API_SECRET_LENGTH} characters when AUTH_MODE=bearer.`
       );
     }
-    return {
+    config = {
       ...config,
       BACKEND_API_SECRET: trimmedSecret,
     };
   }
 
+  // Provider-specific fail-fast validation (never hardcode model names or keys).
+  if (config.TRANSLATION_PROVIDER === "gemini") {
+    const apiKey = config.GEMINI_API_KEY.trim();
+    const model = config.GEMINI_MODEL.trim();
+    if (!apiKey) {
+      throw new Error(
+        "Invalid environment configuration: GEMINI_API_KEY is required when TRANSLATION_PROVIDER=gemini."
+      );
+    }
+    if (!model) {
+      throw new Error(
+        "Invalid environment configuration: GEMINI_MODEL is required when TRANSLATION_PROVIDER=gemini."
+      );
+    }
+    if (!isValidHttpUrl(config.GEMINI_BASE_URL)) {
+      throw new Error(
+        "Invalid environment configuration: GEMINI_BASE_URL must be a valid http(s) URL."
+      );
+    }
+    config = {
+      ...config,
+      GEMINI_API_KEY: apiKey,
+      GEMINI_MODEL: model,
+      GEMINI_BASE_URL: stripTrailingSlash(config.GEMINI_BASE_URL),
+    };
+  }
+
+  if (config.TRANSLATION_PROVIDER === "openai-compatible") {
+    const apiKey = config.OPENAI_COMPATIBLE_API_KEY.trim();
+    const baseUrl = config.OPENAI_COMPATIBLE_BASE_URL.trim();
+    const model = config.OPENAI_COMPATIBLE_MODEL.trim();
+    if (!apiKey) {
+      throw new Error(
+        "Invalid environment configuration: OPENAI_COMPATIBLE_API_KEY is required when TRANSLATION_PROVIDER=openai-compatible."
+      );
+    }
+    if (!baseUrl || !isValidHttpUrl(baseUrl)) {
+      throw new Error(
+        "Invalid environment configuration: OPENAI_COMPATIBLE_BASE_URL must be a valid http(s) URL when TRANSLATION_PROVIDER=openai-compatible."
+      );
+    }
+    if (!model) {
+      throw new Error(
+        "Invalid environment configuration: OPENAI_COMPATIBLE_MODEL is required when TRANSLATION_PROVIDER=openai-compatible."
+      );
+    }
+    config = {
+      ...config,
+      OPENAI_COMPATIBLE_API_KEY: apiKey,
+      OPENAI_COMPATIBLE_BASE_URL: stripTrailingSlash(baseUrl),
+      OPENAI_COMPATIBLE_MODEL: model,
+    };
+  }
+
   return config;
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function stripTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
 }
