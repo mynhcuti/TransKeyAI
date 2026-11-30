@@ -2,8 +2,8 @@ import Foundation
 
 /// Pure-Swift Vietnamese Telex input processor.
 /// Transforms an active word as the user types ASCII keys into standard
-/// precomposed Vietnamese Unicode characters, with double-key undo for English/gaming words
-/// (e.g., `b-o-s-s` -> `boss`, `b-u-f-f` -> `buff`).
+/// precomposed Vietnamese Unicode characters, with standard Telex undo-on-repeat
+/// for English/gaming words (e.g., `i-s-s` -> `is`, `b-o-s-s-s` -> `boss`, `b-u-f-f-f` -> `buff`).
 public struct VietnameseTelexEngine: Sendable {
     public enum Tone: Int, CaseIterable, Sendable {
         case none = 0
@@ -250,10 +250,17 @@ public struct VietnameseTelexEngine: Sendable {
 
     private func applyTone(_ tone: Tone, to chars: [Character], rawInput: Character) -> [Character]? {
         let vowelIndices = effectiveVowelIndices(in: chars)
-        guard !vowelIndices.isEmpty else { return nil }
+        guard let firstVowelIdx = vowelIndices.first else { return nil }
 
-        // If the exact same tone is already present, undo it and append the literal key
-        // so words like "boss" (b-o-s-s) and "buff" (b-u-f-f) type cleanly.
+        // In Vietnamese spelling, s/f/r/x/j never appear after a vowel.
+        // If one already exists post-vowel, the user escaped a tone key to type a
+        // non-Vietnamese word (e.g., "bos" + "s" -> "boss"), so keep appending literally.
+        if hasEscapedPostVowelToneKey(in: chars, after: firstVowelIdx) {
+            return nil
+        }
+
+        // Standard Telex undo: repeating the active tone key removes the tone and
+        // emits the literal character (e.g., i-s-s -> "is", b-o-s-s -> "bos", then + s -> "boss").
         if let existingTone = extractTone(from: chars), existingTone == tone {
             var stripped = stripAllTones(in: chars)
             stripped.append(rawInput)
@@ -262,6 +269,17 @@ public struct VietnameseTelexEngine: Sendable {
 
         let stripped = stripAllTones(in: chars)
         return placeTone(tone, in: stripped)
+    }
+
+    private func hasEscapedPostVowelToneKey(in chars: [Character], after firstVowelIdx: Int) -> Bool {
+        guard firstVowelIdx + 1 < chars.count else { return false }
+        for idx in (firstVowelIdx + 1)..<chars.count {
+            let lower = chars[idx].lowercased()
+            if lower.count == 1, let ch = lower.first, Tone(telexKey: ch) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     private func removeTone(in chars: [Character]) -> [Character]? {
@@ -290,13 +308,12 @@ public struct VietnameseTelexEngine: Sendable {
         return result
     }
 
-    /// Standard Vietnamese tone placement:
+    /// Standard Vietnamese tone placement (traditional/iOS default orthography):
     /// 1. If any vowel carries a diacritic (â, ă, ê, ô, ơ, ư), prefer the last diacritic vowel (e.g., `ươ` -> `ơ`, `uô` -> `ô`).
     /// 2. If 1 vowel -> that vowel.
     /// 3. If 2 vowels:
     ///    - If followed by a final consonant -> second vowel (e.g., `toán`, `hoặc`).
-    ///    - If `oa`, `oe`, `uy` without final consonant -> second vowel (modern style: `hòa`, `khỏe`, `thúy`).
-    ///    - Otherwise -> first vowel (e.g., `chào`, `tôi`, `của`).
+    ///    - Without a final consonant -> first vowel (e.g., `chào`, `hòa`, `khỏe`, `thúy`, `tôi`, `của`).
     /// 4. If 3+ vowels -> middle vowel (e.g., `người`, `khuya`, `oải`).
     private func selectToneTargetIndex(in chars: [Character], vowelIndices: [Int]) -> Int {
         if vowelIndices.count == 1 {
@@ -315,18 +332,7 @@ public struct VietnameseTelexEngine: Sendable {
             let firstIdx = vowelIndices[0]
             let secondIdx = vowelIndices[1]
             let hasFinalConsonant = secondIdx < chars.count - 1
-            if hasFinalConsonant {
-                return secondIdx
-            }
-            if let first = decompose(chars[firstIdx])?.base,
-               let second = decompose(chars[secondIdx])?.base {
-                let isModernSecond = (first == .o && (second == .a || second == .e))
-                    || (first == .u && second == .y)
-                if isModernSecond {
-                    return secondIdx
-                }
-            }
-            return firstIdx
+            return hasFinalConsonant ? secondIdx : firstIdx
         }
 
         // 3 or more vowels -> middle vowel

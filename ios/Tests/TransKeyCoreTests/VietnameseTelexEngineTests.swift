@@ -23,6 +23,10 @@ final class VietnameseTelexEngineTests: XCTestCase {
         XCTAssertEqual(typeWord("tooi"), "tôi")
         XCTAssertEqual(typeWord("khoong"), "không")
         XCTAssertEqual(typeWord("khoer"), "khỏe")
+        XCTAssertEqual(typeWord("hoaf"), "hòa")
+        XCTAssertEqual(typeWord("thuys"), "thúy")
+        XCTAssertEqual(typeWord("toans"), "toán")
+        XCTAssertEqual(typeWord("sangs"), "sáng")
     }
 
     func testComplexVowelClustersAndQuGiGlides() {
@@ -36,9 +40,14 @@ final class VietnameseTelexEngineTests: XCTestCase {
     }
 
     func testGamingAndEnglishWordsWithDoubleKeyUndo() {
-        XCTAssertEqual(typeWord("boss"), "boss")
-        XCTAssertEqual(typeWord("buff"), "buff")
-        XCTAssertEqual(typeWord("miss"), "miss")
+        // Standard Telex undo: repeating the tone key removes the tone and outputs the literal letter.
+        XCTAssertEqual(typeWord("iss"), "is")
+        XCTAssertEqual(typeWord("off"), "of")
+        XCTAssertEqual(typeWord("affk"), "afk")
+        // Once escaped post-vowel, subsequent repeated keys stay literal instead of re-applying tones.
+        XCTAssertEqual(typeWord("bosss"), "boss")
+        XCTAssertEqual(typeWord("bufff"), "buff")
+        XCTAssertEqual(typeWord("misss"), "miss")
         XCTAssertEqual(typeWord("gank"), "gank")
         XCTAssertEqual(typeWord("team"), "team")
         XCTAssertEqual(typeWord("gg"), "gg")
