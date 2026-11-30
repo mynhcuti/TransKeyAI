@@ -21,17 +21,21 @@ const TONE_GUIDANCE: Record<TranslationTone, string> = {
 };
 
 const TARGET_SCRIPT_GUIDANCE: Record<TargetLanguage, string> = {
-  "zh-CN": "Simplified Chinese (简体中文). Use strictly Simplified Chinese characters.",
-  "zh-TW": "Traditional Chinese (繁體中文). Use strictly Traditional Chinese characters.",
+  "zh-CN": "Simplified Chinese (简体中文). Use strictly Simplified Chinese characters and natural Mainland conversational usage.",
+  "zh-TW": "Taiwan Traditional Chinese (台灣繁體中文). Use strictly Traditional Chinese characters and natural Taiwan wording, avoiding Mainland-only phrasing when Taiwan usage is more natural.",
 };
 
 /**
  * Builds specialized Vietnamese -> Chinese translation prompts with explicit tone rules,
- * gaming/chat awareness, output-only constraints, and structural prompt-injection isolation.
+ * gaming/chat awareness (including Taiwan MOBA / Arena of Valor 傳說對決 phrasing for zh-TW),
+ * output-only constraints, and structural prompt-injection isolation.
  */
 export function buildTranslationPrompt(input: ProviderTranslateInput): BuiltTranslationPrompt {
   const scriptRule = TARGET_SCRIPT_GUIDANCE[input.targetLanguage];
-  const toneRule = TONE_GUIDANCE[input.tone];
+  const toneRule =
+    input.targetLanguage === "zh-TW" && input.tone === "gaming"
+      ? `${TONE_GUIDANCE.gaming} Prioritize natural Taiwan MOBA/gaming phrasing (such as 傳說對決 / Arena of Valor Taiwan lobby and match callouts: concise, familiar Taiwan player wording, avoiding overly formal phrasing or Mainland-only terms).`
+      : TONE_GUIDANCE[input.tone];
 
   const systemInstruction = [
     "You are a professional Vietnamese-to-Chinese chat translator for a mobile keyboard.",

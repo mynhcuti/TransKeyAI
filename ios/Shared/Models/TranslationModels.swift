@@ -86,6 +86,8 @@ public enum TranslationClientError: Error, Equatable, LocalizedError, Sendable {
     case inputTooLong(maxCharacters: Int)
     case invalidEndpointURL
     case offline
+    case backendUnreachable
+    case serviceUnavailable(message: String)
     case timedOut
     case rateLimited(retryAfterSeconds: Int?)
     case serverError(statusCode: Int, message: String)
@@ -103,6 +105,12 @@ public enum TranslationClientError: Error, Equatable, LocalizedError, Sendable {
             return "Backend URL is invalid. Check TransKey AI Settings."
         case .offline:
             return "No internet connection. Your text is preserved — try again when online."
+        case .backendUnreachable:
+            return "Cannot reach the translation server. Check your backend URL or network and retry."
+        case .serviceUnavailable(let message):
+            return message.isEmpty
+                ? "Translation service is temporarily unavailable. Please try again later."
+                : message
         case .timedOut:
             return "Translation timed out. Tap Retry to try again."
         case .rateLimited(let seconds):
@@ -110,7 +118,10 @@ public enum TranslationClientError: Error, Equatable, LocalizedError, Sendable {
                 return "Too many requests. Please wait \(seconds)s and retry."
             }
             return "Too many requests. Please wait a moment and retry."
-        case .serverError(_, let message):
+        case .serverError(let statusCode, let message):
+            if statusCode == 401 {
+                return "Backend rejected request authorization. Check server settings."
+            }
             return message.isEmpty ? "Translation service returned an error." : message
         case .invalidResponse:
             return "Received an unexpected response from the translation server."

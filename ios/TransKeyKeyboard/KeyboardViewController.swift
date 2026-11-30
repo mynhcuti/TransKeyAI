@@ -5,6 +5,7 @@ final class KeyboardViewController: UIInputViewController {
     private let settingsStore: SettingsStoring = SharedSettingsStore()
     private let textCoordinator = TextDocumentCoordinator()
     private let reachability = NetworkReachabilityMonitor()
+    private let apiSession = URLSession(configuration: TranslationAPIClient.makeExtensionSafeConfiguration())
 
     private let rootStack = UIStackView()
     private let toolbarView = TranslationToolbarView()
@@ -22,6 +23,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
         settings = settingsStore.load()
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        translationMachine.handleToneChanged(settings.tone)
         reachability.start()
         setupHierarchy()
         wireCallbacks()
@@ -34,6 +36,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         settings = settingsStore.load()
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        translationMachine.handleToneChanged(settings.tone)
         textCoordinator.updateSecureEntryStatus(proxy: textDocumentProxy)
         syncInputState(fromLocalKeystroke: false)
         updateShiftForContext()
@@ -46,10 +49,12 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         rowsView.stopAllRepeatingKeys()
         cancelActiveTranslation()
+        renderUI()
     }
 
     deinit {
         activeTranslationTask?.cancel()
+        apiSession.invalidateAndCancel()
         reachability.stop()
     }
 
@@ -133,6 +138,10 @@ final class KeyboardViewController: UIInputViewController {
             self?.toggleTargetLanguage()
         }
 
+        panelView.onCycleTone = { [weak self] in
+            self?.cycleTone()
+        }
+
         panelView.onToggleTelex = { [weak self] in
             self?.toggleTelex()
         }
@@ -186,6 +195,18 @@ final class KeyboardViewController: UIInputViewController {
         settings.targetLanguage = settings.targetLanguage.toggled()
         settingsStore.save(settings)
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        renderUI()
+    }
+
+    private func cycleTone() {
+        let allTones = TranslationTone.allCases
+        if let idx = allTones.firstIndex(of: settings.tone) {
+            settings.tone = allTones[(idx + 1) % allTones.count]
+        } else {
+            settings.tone = .gaming
+        }
+        settingsStore.save(settings)
+        translationMachine.handleToneChanged(settings.tone)
         renderUI()
     }
 
@@ -254,6 +275,7 @@ final class KeyboardViewController: UIInputViewController {
     private func triggerTranslation() {
         settings = settingsStore.load()
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        translationMachine.handleToneChanged(settings.tone)
 
         let sourceText = currentResolvedSourceText()
         let availability = currentAvailability()
@@ -267,6 +289,7 @@ final class KeyboardViewController: UIInputViewController {
     private func retryTranslation() {
         settings = settingsStore.load()
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
+        translationMachine.handleToneChanged(settings.tone)
 
         let availability = currentAvailability()
         let decision = translationMachine.retryTranslation(availability: availability)
@@ -287,7 +310,7 @@ final class KeyboardViewController: UIInputViewController {
         if isMock {
             client = MockTranslationClient()
         } else if let backendURL = settings.normalizedBackendURL {
-            client = TranslationAPIClient(baseURL: backendURL)
+            client = TranslationAPIClient(baseURL: backendURL, session: apiSession)
         } else {
             _ = translationMachine.failTranslation(requestID: requestID, error: .invalidEndpointURL)
             renderUI()
@@ -311,7 +334,7 @@ final class KeyboardViewController: UIInputViewController {
                         requestID: requestID,
                         translatedText: response.translatedText,
                         targetLanguage: response.targetLanguage,
-                        isMockResult: isMock
+                        isMockResult: response.isMock ?? isMock
                     )
                     self.activeTranslationTask = nil
                     self.renderUI()
@@ -328,7 +351,7 @@ final class KeyboardViewController: UIInputViewController {
                 await MainActor.run {
                     _ = self.translationMachine.failTranslation(
                         requestID: requestID,
-                        error: .networkFailure(error.localizedDescription)
+                        error: .networkFailure("Unable to complete translation request.")
                     )
                     self.activeTranslationTask = nil
                     self.renderUI()
@@ -374,6 +397,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleClearAction() {
+        if translationMachine.state.isTranslating {
+            cancelActiveTranslation()
+            renderUI()
+            return
+        }
         cancelActiveTaskOnly()
         textCoordinator.clearTrackedComposition()
         translationMachine.clear()

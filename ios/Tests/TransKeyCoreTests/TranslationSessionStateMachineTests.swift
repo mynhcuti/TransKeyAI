@@ -342,4 +342,92 @@ final class TranslationSessionStateMachineTests: XCTestCase {
             XCTAssertEqual(error, .timedOut)
         }
     }
+
+    func testToneChangeInvalidatesTranslationAndCancelPreservesInput() {
+        var machine = TranslationSessionStateMachine(
+            mode: .translation,
+            targetLanguage: .traditionalChinese,
+            tone: .gaming
+        )
+
+        let reqID = UUID()
+        _ = machine.beginTranslation(sourceText: "Đừng đi lẻ", availability: .available(isMock: false), requestID: reqID)
+
+        let loadingPres = TranslationWorkspacePresentation.make(
+            machine: machine,
+            currentSourceText: "Đừng đi lẻ",
+            replacementPlan: .safe(deleteCount: 10),
+            isSecureField: false,
+            isMockMode: false
+        )
+        XCTAssertEqual(loadingPres.clearButtonTitle, "Cancel")
+        XCTAssertEqual(loadingPres.toneLabel, "Gaming")
+
+        // Cancelling during loading preserves input and drops activeRequestID so late responses are ignored
+        machine.cancelActiveTranslation()
+        XCTAssertNil(machine.activeRequestID)
+        XCTAssertEqual(machine.state, .editing(sourceText: "Đừng đi lẻ", staleTranslation: nil))
+        XCTAssertFalse(
+            machine.completeTranslation(
+                requestID: reqID,
+                translatedText: "別單走",
+                targetLanguage: .traditionalChinese,
+                isMockResult: false
+            )
+        )
+
+        // Complete a new translation, then change tone -> previous result becomes stale
+        let reqID2 = UUID()
+        _ = machine.beginTranslation(sourceText: "Đừng đi lẻ", availability: .available(isMock: false), requestID: reqID2)
+        XCTAssertTrue(
+            machine.completeTranslation(
+                requestID: reqID2,
+                translatedText: "別單走",
+                targetLanguage: .traditionalChinese,
+                isMockResult: false
+            )
+        )
+
+        machine.handleToneChanged(.polite)
+        guard case .editing(let preserved, let stale) = machine.state else {
+            return XCTFail("Expected stale editing state after tone change, got \(machine.state)")
+        }
+        XCTAssertEqual(preserved, "Đừng đi lẻ")
+        XCTAssertEqual(stale?.translatedText, "別單走")
+        XCTAssertFalse(machine.canInsert())
+    }
+
+    func testTaiwanGamingPresetAndDeploymentEnvironmentSelection() throws {
+        var settings = TransKeySettings()
+        XCTAssertFalse(settings.isTaiwanGamingPresetActive)
+        XCTAssertEqual(settings.deploymentEnvironment, .production)
+
+        settings.applyTaiwanGamingPreset()
+        XCTAssertTrue(settings.isTaiwanGamingPresetActive)
+        XCTAssertEqual(settings.targetLanguage, .traditionalChinese)
+        XCTAssertEqual(settings.tone, .gaming)
+
+        settings.selectDeploymentEnvironment(.development)
+        XCTAssertEqual(settings.deploymentEnvironment, .development)
+        XCTAssertEqual(settings.backendBaseURL, AppGroupConfig.defaultDevelopmentBackendURL)
+        XCTAssertTrue(settings.isConfiguredBackendEndpoint)
+        XCTAssertFalse(settings.isUsingInsecureNonLocalURL)
+
+        // Backward-compatible decoding when older App Group JSON lacks deploymentEnvironment
+        let legacyJSON = """
+        {
+          "targetLanguage": "zh-TW",
+          "tone": "gaming",
+          "telexEnabled": true,
+          "autoCapitalize": true,
+          "backendBaseURL": "https://api.transkey.dev",
+          "useMockTranslation": false,
+          "hasCompletedOnboarding": true
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(TransKeySettings.self, from: legacyJSON)
+        XCTAssertEqual(decoded.targetLanguage, .traditionalChinese)
+        XCTAssertEqual(decoded.tone, .gaming)
+        XCTAssertEqual(decoded.deploymentEnvironment, .production)
+    }
 }

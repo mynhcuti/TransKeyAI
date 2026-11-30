@@ -25,8 +25,18 @@ describe("Prompt builder & output normalization", () => {
       tone: "polite",
     });
 
-    expect(traditional.systemInstruction).toContain("Traditional Chinese (繁體中文)");
+    expect(traditional.systemInstruction).toContain("Traditional Chinese (台灣繁體中文)");
     expect(traditional.systemInstruction).toContain("Courteous, respectful");
+
+    const taiwanGaming = buildTranslationPrompt({
+      text: "Tập trung ăn rồng, đừng đi lẻ!",
+      sourceLanguage: "vi",
+      targetLanguage: "zh-TW",
+      tone: "gaming",
+    });
+    expect(taiwanGaming.systemInstruction).toContain("台灣繁體中文");
+    expect(taiwanGaming.systemInstruction).toContain("傳說對決");
+    expect(taiwanGaming.systemInstruction).toContain("Taiwan");
   });
 
   it("isolates prompt injection payloads and escapes closing delimiter tags", () => {

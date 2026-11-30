@@ -48,16 +48,19 @@ public struct TranslationSessionStateMachine: Equatable, Sendable {
     public private(set) var mode: KeyboardMode
     public private(set) var state: TranslationState
     public private(set) var targetLanguage: TargetLanguage
+    public private(set) var tone: TranslationTone
     public private(set) var activeRequestID: UUID?
 
     public init(
         mode: KeyboardMode = .normal,
         state: TranslationState = .idle,
-        targetLanguage: TargetLanguage = .simplifiedChinese
+        targetLanguage: TargetLanguage = .simplifiedChinese,
+        tone: TranslationTone = .natural
     ) {
         self.mode = mode
         self.state = state
         self.targetLanguage = targetLanguage
+        self.tone = tone
         self.activeRequestID = nil
     }
 
@@ -140,6 +143,22 @@ public struct TranslationSessionStateMachine: Equatable, Sendable {
         targetLanguage = newLanguage
 
         if case .translated(let snapshot) = state, snapshot.targetLanguage != newLanguage {
+            let stale = StaleTranslation(
+                originalSourceText: snapshot.sourceText,
+                translatedText: snapshot.translatedText,
+                targetLanguage: snapshot.targetLanguage,
+                isMockResult: snapshot.isMockResult
+            )
+            state = .editing(sourceText: snapshot.sourceText, staleTranslation: stale)
+        }
+    }
+
+    /// Updates active translation tone and marks any existing translation as stale so the user can re-translate in the new tone.
+    public mutating func handleToneChanged(_ newTone: TranslationTone) {
+        guard tone != newTone else { return }
+        tone = newTone
+
+        if case .translated(let snapshot) = state {
             let stale = StaleTranslation(
                 originalSourceText: snapshot.sourceText,
                 translatedText: snapshot.translatedText,
@@ -421,6 +440,7 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
 /// keeping formatting, badge copy, and button enablement rules 100% testable in `TransKeyCoreTests`.
 public struct TranslationWorkspacePresentation: Equatable, Sendable {
     public let directionLabel: String
+    public let toneLabel: String
     public let isMockBadgeVisible: Bool
     public let inputText: String
     public let inputPlaceholder: String
@@ -438,6 +458,7 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
     public let replaceDisabledReason: String?
     public let isRetryVisible: Bool
     public let isClearEnabled: Bool
+    public let clearButtonTitle: String
 
     public enum StatusTone: Equatable, Sendable {
         case none
@@ -454,11 +475,13 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
         isMockMode: Bool
     ) -> TranslationWorkspacePresentation {
         let directionLabel = "VI → \(machine.targetLanguage.shortCode)"
+        let toneLabel = machine.tone == .gaming ? "Gaming" : machine.tone.displayName
         let displayedInput = currentSourceText.isEmpty ? (machine.state.preservedOriginalText ?? "") : currentSourceText
         let canTranslate = machine.canTranslate(currentSourceText: displayedInput, isSecureField: isSecureField)
         let canInsert = machine.canInsert()
         let canReplace = machine.canReplace(replacementPlan: replacementPlan)
         let canClear = machine.canClear(currentSourceText: displayedInput)
+        let clearTitle = machine.state.isTranslating ? "Cancel" : "Clear"
 
         var replaceDisabledReason: String?
         if case .translated = machine.state, !canReplace, case .unsafe(let reason) = replacementPlan {
@@ -476,6 +499,7 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
         case .idle:
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: isMockMode,
                 inputText: "",
                 inputPlaceholder: "Type Vietnamese below, then tap Translate…",
@@ -492,13 +516,15 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: false,
                 replaceDisabledReason: nil,
                 isRetryVisible: false,
-                isClearEnabled: canClear
+                isClearEnabled: canClear,
+                clearButtonTitle: clearTitle
             )
 
         case .editing(let sourceText, let stale):
             let hasStale = stale != nil
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: isMockMode || (stale?.isMockResult == true),
                 inputText: displayedInput.isEmpty ? sourceText : displayedInput,
                 inputPlaceholder: "Type Vietnamese below, then tap Translate…",
@@ -506,7 +532,7 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 resultPlaceholder: "Tap Translate to translate to \(machine.targetLanguage.shortCode).",
                 isResultDimmed: hasStale,
                 statusBannerIcon: hasStale ? "clock.arrow.circlepath" : nil,
-                statusBannerText: hasStale ? "Input changed — previous translation is outdated. Tap Translate to update." : nil,
+                statusBannerText: hasStale ? "Input or settings changed — tap Translate to update." : nil,
                 statusTone: hasStale ? .warning : .none,
                 isLoading: false,
                 isTranslateEnabled: canTranslate,
@@ -515,12 +541,14 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: false,
                 replaceDisabledReason: nil,
                 isRetryVisible: false,
-                isClearEnabled: canClear
+                isClearEnabled: canClear,
+                clearButtonTitle: clearTitle
             )
 
         case .translating(let sourceText):
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: isMockMode,
                 inputText: sourceText,
                 inputPlaceholder: "Type Vietnamese below…",
@@ -528,7 +556,7 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 resultPlaceholder: "Translating Vietnamese to \(machine.targetLanguage.shortCode)…",
                 isResultDimmed: false,
                 statusBannerIcon: nil,
-                statusBannerText: "Translating Vietnamese to Chinese…",
+                statusBannerText: "Translating Vietnamese to \(machine.targetLanguage.shortCode)…",
                 statusTone: .info,
                 isLoading: true,
                 isTranslateEnabled: false,
@@ -537,7 +565,8 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: false,
                 replaceDisabledReason: nil,
                 isRetryVisible: false,
-                isClearEnabled: true
+                isClearEnabled: true,
+                clearButtonTitle: clearTitle
             )
 
         case .translated(let snapshot):
@@ -560,6 +589,7 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
 
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: snapshot.isMockResult || isMockMode,
                 inputText: snapshot.sourceText,
                 inputPlaceholder: "Type Vietnamese below…",
@@ -576,12 +606,14 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: canReplace,
                 replaceDisabledReason: replaceDisabledReason,
                 isRetryVisible: true,
-                isClearEnabled: true
+                isClearEnabled: true,
+                clearButtonTitle: clearTitle
             )
 
         case .translationFailed(let sourceText, let message):
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: isMockMode,
                 inputText: sourceText,
                 inputPlaceholder: "Type Vietnamese below…",
@@ -598,12 +630,14 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: false,
                 replaceDisabledReason: nil,
                 isRetryVisible: machine.state.canRetry,
-                isClearEnabled: true
+                isClearEnabled: true,
+                clearButtonTitle: clearTitle
             )
 
         case .unavailable(let sourceText, let reason):
             return TranslationWorkspacePresentation(
                 directionLabel: directionLabel,
+                toneLabel: toneLabel,
                 isMockBadgeVisible: isMockMode,
                 inputText: sourceText ?? "",
                 inputPlaceholder: reason == .secureTextEntry
@@ -622,7 +656,8 @@ public struct TranslationWorkspacePresentation: Equatable, Sendable {
                 isReplaceEnabled: false,
                 replaceDisabledReason: nil,
                 isRetryVisible: machine.state.canRetry,
-                isClearEnabled: canClear
+                isClearEnabled: canClear,
+                clearButtonTitle: clearTitle
             )
         }
     }

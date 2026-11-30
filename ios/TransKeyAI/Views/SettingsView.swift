@@ -7,6 +7,28 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Quick Gaming Preset") {
+                    Button {
+                        viewModel.settings.applyTaiwanGamingPreset()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Arena of Valor Taiwan (傳說對決)")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Sets VI → Traditional Chinese (zh-TW) · Gaming tone")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if viewModel.settings.isTaiwanGamingPresetActive {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                    .accessibilityLabel("Preset active")
+                            }
+                        }
+                    }
+                }
+
                 Section("Translation") {
                     Picker("Target Chinese", selection: $viewModel.settings.targetLanguage) {
                         ForEach(TargetLanguage.allCases) { language in
@@ -16,10 +38,7 @@ struct SettingsView: View {
 
                     Picker("Tone", selection: $viewModel.settings.tone) {
                         ForEach(TranslationTone.allCases) { tone in
-                            VStack(alignment: .leading) {
-                                Text(tone.displayName)
-                            }
-                            .tag(tone)
+                            Text(tone.displayName).tag(tone)
                         }
                     }
 
@@ -37,19 +56,33 @@ struct SettingsView: View {
                     Toggle("Offline Demo Mode (Mock)", isOn: $viewModel.settings.useMockTranslation)
 
                     if !viewModel.settings.useMockTranslation {
+                        Picker("Environment", selection: Binding(
+                            get: { viewModel.settings.deploymentEnvironment },
+                            set: { viewModel.settings.selectDeploymentEnvironment($0) }
+                        )) {
+                            ForEach(DeploymentEnvironment.allCases) { env in
+                                Text(env.displayName).tag(env)
+                            }
+                        }
+
                         TextField("https://api.example.com", text: $viewModel.settings.backendBaseURL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .accessibilityLabel("Backend URL")
 
                         if viewModel.settings.isUsingInsecureNonLocalURL {
                             Label(
-                                "Use HTTPS for production backends so translation requests stay encrypted in transit.",
+                                "Use HTTPS for staging and production backends so translation requests stay encrypted in transit.",
                                 systemImage: "exclamationmark.triangle.fill"
                             )
                             .font(.caption)
                             .foregroundStyle(.orange)
                         }
+
+                        Text("AI provider keys are stored only on your backend server — never inside the iOS app or App Group storage.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
 
                     Button {

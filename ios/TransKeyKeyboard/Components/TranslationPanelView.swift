@@ -11,6 +11,7 @@ import TransKeyCore
 final class TranslationPanelView: UIView {
     var onCloseTranslationMode: (() -> Void)?
     var onToggleTargetLanguage: (() -> Void)?
+    var onCycleTone: (() -> Void)?
     var onToggleTelex: (() -> Void)?
     var onTranslate: (() -> Void)?
     var onInsert: (() -> Void)?
@@ -24,6 +25,7 @@ final class TranslationPanelView: UIView {
     private let modeBadgeLabel = UILabel()
     private let mockBadgeLabel = UILabel()
     private let directionButton = UIButton(type: .system)
+    private let toneButton = UIButton(type: .system)
     private let telexButton = UIButton(type: .system)
     private let keyboardModeButton = UIButton(type: .system)
 
@@ -141,6 +143,15 @@ final class TranslationPanelView: UIView {
         directionButton.accessibilityHint = "Switches between Simplified and Traditional Chinese"
         directionButton.addTarget(self, action: #selector(handleToggleLanguage), for: .touchUpInside)
 
+        toneButton.translatesAutoresizingMaskIntoConstraints = false
+        toneButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
+        toneButton.setTitleColor(KeyboardTheme.accent, for: .normal)
+        toneButton.backgroundColor = KeyboardTheme.accentSoft
+        toneButton.layer.cornerRadius = 6
+        toneButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
+        toneButton.accessibilityHint = "Cycles translation tone between Natural, Casual, Polite, and Gaming"
+        toneButton.addTarget(self, action: #selector(handleCycleTone), for: .touchUpInside)
+
         telexButton.translatesAutoresizingMaskIntoConstraints = false
         telexButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
         telexButton.layer.cornerRadius = 6
@@ -168,16 +179,17 @@ final class TranslationPanelView: UIView {
             mockBadgeLabel,
             spacer,
             directionButton,
+            toneButton,
             telexButton,
             keyboardModeButton,
         ])
         headerStack.translatesAutoresizingMaskIntoConstraints = false
         headerStack.axis = .horizontal
         headerStack.alignment = .center
-        headerStack.spacing = 5
+        headerStack.spacing = 4
         headerContainer.addSubview(headerStack)
 
-        [modeBadgeLabel, mockBadgeLabel, directionButton, telexButton, keyboardModeButton].forEach {
+        [modeBadgeLabel, mockBadgeLabel, directionButton, toneButton, telexButton, keyboardModeButton].forEach {
             $0.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
 
@@ -379,6 +391,9 @@ final class TranslationPanelView: UIView {
         directionButton.setTitle(presentation.directionLabel, for: .normal)
         directionButton.accessibilityLabel = presentation.directionLabel
 
+        toneButton.setTitle(presentation.toneLabel, for: .normal)
+        toneButton.accessibilityLabel = "Tone: \(presentation.toneLabel)"
+
         telexButton.setTitle(telexEnabled ? "Telex" : "ABC", for: .normal)
         telexButton.backgroundColor = telexEnabled ? KeyboardTheme.accentSoft : KeyboardTheme.secondaryButtonBackground
         telexButton.setTitleColor(telexEnabled ? KeyboardTheme.accent : KeyboardTheme.secondaryText, for: .normal)
@@ -442,6 +457,10 @@ final class TranslationPanelView: UIView {
         retryButton.isHidden = !presentation.isRetryVisible
         styleActionButton(retryButton, enabled: presentation.isRetryVisible && !presentation.isLoading, primary: false)
 
+        clearButton.setTitle(presentation.clearButtonTitle, for: .normal)
+        clearButton.accessibilityLabel = presentation.isLoading
+            ? "Cancel translation request"
+            : "Clear translation workspace"
         styleActionButton(clearButton, enabled: presentation.isClearEnabled, primary: false)
     }
 
@@ -581,6 +600,10 @@ final class TranslationPanelView: UIView {
 
     @objc private func handleToggleLanguage() {
         onToggleTargetLanguage?()
+    }
+
+    @objc private func handleCycleTone() {
+        onCycleTone?()
     }
 
     @objc private func handleToggleTelex() {

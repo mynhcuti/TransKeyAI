@@ -147,4 +147,125 @@ final class TranslationAPIClientTests: XCTestCase {
         )
         XCTAssertEqual(traditional.translatedText, "你好，你想和我組隊嗎？")
     }
+
+    func testExtensionSafeSessionUsesEphemeralZeroCacheConfiguration() {
+        let config = TranslationAPIClient.makeExtensionSafeConfiguration(timeout: 20)
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertFalse(config.httpShouldSetCookies)
+        XCTAssertFalse(config.waitsForConnectivity)
+        XCTAssertEqual(config.timeoutIntervalForRequest, 20)
+    }
+
+    func testTaiwanGamingRequestEncodesZhTWAndDecodesLiveProviderMetadata() async throws {
+        StubURLProtocol.requestHandler = { request in
+            if let body = request.httpBody,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                XCTAssertEqual(json["source_language"] as? String, "vi")
+                XCTAssertEqual(json["target_language"] as? String, "zh-TW")
+                XCTAssertEqual(json["tone"] as? String, "gaming")
+            }
+            let payload = """
+            {"success":true,"translated_text":"集中吃龍，別單走！","source_language":"vi","target_language":"zh-TW","request_id":"req-tw-1","provider":"gemini","is_mock":false}
+            """.data(using: .utf8)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, payload)
+        }
+
+        let client = TranslationAPIClient(baseURL: baseURL, session: session)
+        let result = try await client.translate(
+            TranslationRequest(
+                text: "Tập trung ăn rồng, đừng đi lẻ!",
+                sourceLanguage: .vietnamese,
+                targetLanguage: .traditionalChinese,
+                tone: .gaming
+            )
+        )
+
+        XCTAssertEqual(result.translatedText, "集中吃龍，別單走！")
+        XCTAssertEqual(result.targetLanguage, .traditionalChinese)
+        XCTAssertEqual(result.provider, "gemini")
+        XCTAssertEqual(result.isMock, false)
+        XCTAssertEqual(result.requestId, "req-tw-1")
+    }
+
+    func testBackendErrorStatusesAndUnreachableHostMapping() async {
+        // 503 Service Unavailable
+        StubURLProtocol.requestHandler = { request in
+            let body = """
+            {"success":false,"request_id":"req-503","error":{"code":"TRANSLATION_SERVICE_UNAVAILABLE","message":"Translation service is currently unavailable."}}
+            """.data(using: .utf8)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            return (response, body)
+        }
+        let client = TranslationAPIClient(baseURL: baseURL, session: session)
+        do {
+            _ = try await client.translate(TranslationRequest(text: "Xin chào"))
+            XCTFail("Expected serviceUnavailable")
+        } catch let error as TranslationClientError {
+            XCTAssertEqual(error, .serviceUnavailable(message: "Translation service is currently unavailable."))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // 504 Provider Timeout
+        StubURLProtocol.requestHandler = { request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 504, httpVersion: nil, headerFields: nil)!
+            return (response, Data())
+        }
+        do {
+            _ = try await client.translate(TranslationRequest(text: "Xin chào"))
+            XCTFail("Expected timedOut")
+        } catch let error as TranslationClientError {
+            XCTAssertEqual(error, .timedOut)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Unreachable host -> backendUnreachable
+        StubURLProtocol.requestHandler = { _ in
+            throw URLError(.cannotConnectToHost)
+        }
+        do {
+            _ = try await client.translate(TranslationRequest(text: "Xin chào"))
+            XCTFail("Expected backendUnreachable")
+        } catch let error as TranslationClientError {
+            XCTAssertEqual(error, .backendUnreachable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Oversized input rejected client-side without hitting network
+        StubURLProtocol.requestHandler = { _ in
+            XCTFail("Oversized input must not hit network")
+            throw URLError(.cancelled)
+        }
+        do {
+            _ = try await client.translate(
+                TranslationRequest(text: String(repeating: "a", count: AppGroupConfig.maxTranslationCharacters + 1))
+            )
+            XCTFail("Expected inputTooLong")
+        } catch let error as TranslationClientError {
+            XCTAssertEqual(error, .inputTooLong(maxCharacters: AppGroupConfig.maxTranslationCharacters))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Empty translated_text -> invalidResponse
+        StubURLProtocol.requestHandler = { request in
+            let body = """
+            {"success":true,"translated_text":"   ","source_language":"vi","target_language":"zh-TW"}
+            """.data(using: .utf8)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, body)
+        }
+        do {
+            _ = try await client.translate(TranslationRequest(text: "Xin chào"))
+            XCTFail("Expected invalidResponse")
+        } catch let error as TranslationClientError {
+            XCTAssertEqual(error, .invalidResponse)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
 }

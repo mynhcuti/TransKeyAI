@@ -105,7 +105,9 @@ This repository ships with 10 specialized project-level Antigravity skills under
 | [docs/MILESTONE-1-KEYBOARD.md](docs/MILESTONE-1-KEYBOARD.md) | Milestone 1 native keyboard foundation, state machine, Telex & audit fixes |
 | [docs/MILESTONE-3-TRANSLATION-UI.md](docs/MILESTONE-3-TRANSLATION-UI.md) | Milestone 3 translation mode UI/UX, state flow, safe Insert/Replace, mock boundary |
 | [docs/MILESTONE-4-BACKEND.md](docs/MILESTONE-4-BACKEND.md) | Milestone 4 Fastify REST API, auth boundary, rate limiting, OpenAPI & Docker |
-| [docs/MILESTONE-5-AI-PROVIDERS.md](docs/MILESTONE-5-AI-PROVIDERS.md) | Milestone 5 Gemini & OpenAI-compatible adapters, prompt engineering & evaluation dataset |
+| [docs/MILESTONE-5-AI-PROVIDERS.md](docs/MILESTONE-5-AI-PROVIDERS.md) | Milestone 5 Gemini, OpenAI-compatible & Ollama adapters, prompt engineering & evaluation dataset |
+| [docs/MILESTONE-6-IOS-INTEGRATION.md](docs/MILESTONE-6-IOS-INTEGRATION.md) | Milestone 6 end-to-end iOS API integration, Taiwan gaming preset & extension networking |
+| [docs/ARENA-OF-VALOR-TW-TEST-PLAN.md](docs/ARENA-OF-VALOR-TW-TEST-PLAN.md) | Physical iPhone & Arena of Valor Taiwan (傳說對決) 20-step manual test checklist |
 | [backend/README.md](backend/README.md) | Backend local setup on Windows PowerShell, scripts, security & Docker guide |
 | [docs/IOS-SETUP.md](docs/IOS-SETUP.md) | macOS XcodeGen setup, signing, App Groups, and iPhone keyboard enablement |
 | [docs/TESTING.md](docs/TESTING.md) | Windows static checks, macOS XCTest suites, and physical iPhone test matrix |

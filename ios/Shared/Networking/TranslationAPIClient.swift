@@ -1,7 +1,8 @@
 import Foundation
 
 /// HTTPS client that communicates with the TransKey AI backend (`POST /v1/translate`).
-/// Never embeds or transmits third-party AI provider credentials.
+/// Uses an ephemeral URLSession by default (no disk cache, no cookies, low memory footprint)
+/// suited for iOS Custom Keyboard Extensions, and never embeds third-party AI provider credentials.
 public final class TranslationAPIClient: TranslationClientProtocol, @unchecked Sendable {
     private let baseURL: URL
     private let session: URLSession
@@ -9,14 +10,29 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    public static func makeExtensionSafeConfiguration(
+        timeout: TimeInterval = AppGroupConfig.requestTimeoutSeconds
+    ) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.waitsForConnectivity = false
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout + 5
+        return config
+    }
+
     public init(
         baseURL: URL,
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         timeout: TimeInterval = AppGroupConfig.requestTimeoutSeconds
     ) {
         self.baseURL = baseURL
-        self.session = session
         self.timeout = timeout
+        self.session = session ?? URLSession(configuration: Self.makeExtensionSafeConfiguration(timeout: timeout))
     }
 
     public func translate(_ request: TranslationRequest) async throws -> TranslationResponse {
@@ -35,6 +51,7 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         var urlRequest = URLRequest(url: endpoint)
         urlRequest.httpMethod = "POST"
         urlRequest.timeoutInterval = timeout
+        urlRequest.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -55,7 +72,7 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         } catch let urlError as URLError {
             throw mapURLError(urlError)
         } catch {
-            throw TranslationClientError.networkFailure(error.localizedDescription)
+            throw TranslationClientError.networkFailure("Unable to complete translation request.")
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -67,16 +84,23 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
             throw TranslationClientError.rateLimited(retryAfterSeconds: retryAfter)
         }
 
+        if httpResponse.statusCode == 504 {
+            throw TranslationClientError.timedOut
+        }
+
         guard (200...299).contains(httpResponse.statusCode) else {
-            if let envelope = try? decoder.decode(TranslationAPIErrorEnvelope.self, from: data) {
-                throw TranslationClientError.serverError(
-                    statusCode: httpResponse.statusCode,
-                    message: envelope.error.message
-                )
+            let envelope = try? decoder.decode(TranslationAPIErrorEnvelope.self, from: data)
+            let serverMessage = envelope?.error.message ?? HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+
+            if httpResponse.statusCode == 503 {
+                throw TranslationClientError.serviceUnavailable(message: serverMessage)
+            }
+            if envelope?.error.code == "PROVIDER_TIMEOUT" {
+                throw TranslationClientError.timedOut
             }
             throw TranslationClientError.serverError(
                 statusCode: httpResponse.statusCode,
-                message: HTTPURLResponse.localizedString(forStatusCode: httpResponse.statusCode)
+                message: serverMessage
             )
         }
 
@@ -93,12 +117,14 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
             return .offline
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            return .backendUnreachable
         case .timedOut:
             return .timedOut
         case .cancelled:
             return .cancelled
         default:
-            return .networkFailure(error.localizedDescription)
+            return .networkFailure("Network request failed. Please try again.")
         }
     }
 }
