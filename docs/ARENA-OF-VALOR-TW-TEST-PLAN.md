@@ -59,6 +59,24 @@ Record each result strictly as **`Passed`**, **`Failed`**, **`Blocked`**, or **`
 
 ---
 
+## 3B. Arena of Valor Taiwan (傳說對決) Per-Environment Compatibility Matrix
+
+Record each environment independently (`Passed` / `Failed` / `Blocked` / `Not tested`):
+
+| Check | Lobby Chat | Team Chat | In-Game Match Chat |
+| --- | --- | --- | --- |
+| Can TransKey AI keyboard be selected? | `Not tested` | `Not tested` | `Not tested` |
+| Does the keyboard appear? | `Not tested` | `Not tested` | `Not tested` |
+| Can Vietnamese (Telex) be typed? | `Not tested` | `Not tested` | `Not tested` |
+| Does Translate work (`vi` → `zh-TW`, `gaming`)? | `Not tested` | `Not tested` | `Not tested` |
+| Does Traditional Chinese result appear cleanly? | `Not tested` | `Not tested` | `Not tested` |
+| Does Insert work? | `Not tested` | `Not tested` | `Not tested` |
+| Does Replace work safely (or disable when context is `nil`)? | `Not tested` | `Not tested` | `Not tested` |
+| Is the keyboard dismissed unexpectedly? | `Not tested` | `Not tested` | `Not tested` |
+| Are there layout or orientation issues (Portrait/Landscape)? | `Not tested` | `Not tested` | `Not tested` |
+
+---
+
 ## 4. Platform & Game Compatibility Guardrails
 - TransKey AI uses **only** Apple's official `UIInputViewController` and `UITextDocumentProxy` APIs.
 - No OCR, no screen capture, no memory access, no clipboard substitution, no gameplay automation, and no bypassing of anti-cheat or iOS keyboard restrictions.

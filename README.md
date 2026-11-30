@@ -107,6 +107,7 @@ This repository ships with 10 specialized project-level Antigravity skills under
 | [docs/MILESTONE-4-BACKEND.md](docs/MILESTONE-4-BACKEND.md) | Milestone 4 Fastify REST API, auth boundary, rate limiting, OpenAPI & Docker |
 | [docs/MILESTONE-5-AI-PROVIDERS.md](docs/MILESTONE-5-AI-PROVIDERS.md) | Milestone 5 Gemini, OpenAI-compatible & Ollama adapters, prompt engineering & evaluation dataset |
 | [docs/MILESTONE-6-IOS-INTEGRATION.md](docs/MILESTONE-6-IOS-INTEGRATION.md) | Milestone 6 end-to-end iOS API integration, Taiwan gaming preset & extension networking |
+| [docs/MILESTONE-7-RELEASE-AND-STAGING.md](docs/MILESTONE-7-RELEASE-AND-STAGING.md) | Milestone 7 HTTPS staging deployment, signed iOS CI workflow & Windows install guide |
 | [docs/ARENA-OF-VALOR-TW-TEST-PLAN.md](docs/ARENA-OF-VALOR-TW-TEST-PLAN.md) | Physical iPhone & Arena of Valor Taiwan (傳說對決) 20-step manual test checklist |
 | [backend/README.md](backend/README.md) | Backend local setup on Windows PowerShell, scripts, security & Docker guide |
 | [docs/IOS-SETUP.md](docs/IOS-SETUP.md) | macOS XcodeGen setup, signing, App Groups, and iPhone keyboard enablement |

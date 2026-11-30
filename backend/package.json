@@ -17,6 +17,7 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:live": "vitest run --config vitest.live.config.ts",
+    "bench:latency": "node scripts/measure-latency.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

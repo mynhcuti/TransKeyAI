@@ -41,8 +41,8 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         tone: TranslationTone = .natural,
         telexEnabled: Bool = true,
         autoCapitalize: Bool = true,
-        deploymentEnvironment: DeploymentEnvironment = .production,
-        backendBaseURL: String = AppGroupConfig.defaultBackendBaseURL,
+        deploymentEnvironment: DeploymentEnvironment = AppGroupConfig.defaultDeploymentEnvironment,
+        backendBaseURL: String? = nil,
         useMockTranslation: Bool = false,
         hasCompletedOnboarding: Bool = false
     ) {
@@ -51,7 +51,7 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         self.telexEnabled = telexEnabled
         self.autoCapitalize = autoCapitalize
         self.deploymentEnvironment = deploymentEnvironment
-        self.backendBaseURL = backendBaseURL
+        self.backendBaseURL = backendBaseURL ?? deploymentEnvironment.defaultBaseURL
         self.useMockTranslation = useMockTranslation
         self.hasCompletedOnboarding = hasCompletedOnboarding
     }

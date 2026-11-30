@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>TransKeyAppGroup</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
+	<key>TransKeyDefaultEnvironment</key>
+	<string>$(TRANSKEY_DEFAULT_ENVIRONMENT)</string>
+	<key>TransKeyStagingBackendURL</key>
+	<string>$(TRANSKEY_STAGING_BACKEND_URL)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

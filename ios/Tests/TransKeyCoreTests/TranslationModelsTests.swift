@@ -100,6 +100,31 @@ final class TranslationModelsTests: XCTestCase {
         XCTAssertFalse(settings.isConfiguredBackendEndpoint)
     }
 
+    func testBuildTimeStagingURLAndDefaultEnvironmentResolution() {
+        XCTAssertEqual(
+            AppGroupConfig.resolveConfiguredStagingURL(infoValue: "https://staging.transkey.dev"),
+            "https://staging.transkey.dev"
+        )
+        // Must reject insecure HTTP and unexpanded Xcode variables for staging
+        XCTAssertEqual(
+            AppGroupConfig.resolveConfiguredStagingURL(infoValue: "http://staging.transkey.dev"),
+            AppGroupConfig.fallbackStagingBackendURL
+        )
+        XCTAssertEqual(
+            AppGroupConfig.resolveConfiguredStagingURL(infoValue: "$(TRANSKEY_STAGING_BACKEND_URL)"),
+            AppGroupConfig.fallbackStagingBackendURL
+        )
+        XCTAssertEqual(
+            AppGroupConfig.resolveConfiguredStagingURL(infoValue: nil),
+            AppGroupConfig.fallbackStagingBackendURL
+        )
+
+        XCTAssertEqual(AppGroupConfig.resolveDefaultEnvironment(infoValue: "staging"), .staging)
+        XCTAssertEqual(AppGroupConfig.resolveDefaultEnvironment(infoValue: "development"), .development)
+        XCTAssertEqual(AppGroupConfig.resolveDefaultEnvironment(infoValue: "$(TRANSKEY_DEFAULT_ENVIRONMENT)"), .production)
+        XCTAssertEqual(AppGroupConfig.resolveDefaultEnvironment(infoValue: nil), .production)
+    }
+
     func testTranslationStatePreservesOriginalTextAcrossAllStates() {
         let idle = TranslationState.idle
         XCTAssertFalse(idle.isPanelVisible)

@@ -1,0 +1,304 @@
+name: iOS Signed Device Build & IPA
+
+permissions:
+  contents: read
+
+# Strictly manual dispatch ONLY — never exposes signing secrets to pull requests.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner pool"
+        required: false
+        default: "macos-26"
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+          - macos-15-intel
+      distribution_method:
+        description: "Apple signing distribution method"
+        required: true
+        default: "development"
+        type: choice
+        options:
+          - development
+          - ad-hoc
+          - app-store
+      app_bundle_id:
+        description: "Main App Bundle ID (Keyboard becomes <id>.keyboard)"
+        required: true
+        default: "com.transkeyai.app"
+        type: string
+      app_group_id:
+        description: "Shared App Group ID (must match both provisioning profiles)"
+        required: true
+        default: "group.com.transkeyai.shared"
+        type: string
+      staging_backend_url:
+        description: "HTTPS staging backend URL injected into App + Keyboard Info.plist"
+        required: true
+        default: "https://staging-api.transkeyai.example.com"
+        type: string
+      build_number:
+        description: "Optional CFBundleVersion override (defaults to github.run_number)"
+        required: false
+        default: ""
+        type: string
+      upload_to_testflight:
+        description: "Upload to TestFlight (requires distribution_method=app-store and ASC API secrets)"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  signed-device-ipa:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate inputs and required signing secrets (never prints secret values)
+        env:
+          CERT_B64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APP_PROFILE_B64: ${{ secrets.APPLE_APP_PROFILE_BASE64 }}
+          KB_PROFILE_B64: ${{ secrets.APPLE_KEYBOARD_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          case "${{ inputs.staging_backend_url }}" in
+            https://*) ;;
+            *)
+              echo "::error::staging_backend_url must use https://"
+              exit 1
+              ;;
+          esac
+
+          MISSING=""
+          [ -z "$CERT_B64" ] && MISSING="$MISSING APPLE_CERT_P12_BASE64"
+          [ -z "$CERT_PASS" ] && MISSING="$MISSING APPLE_CERT_PASSWORD"
+          [ -z "$APP_PROFILE_B64" ] && MISSING="$MISSING APPLE_APP_PROFILE_BASE64"
+          [ -z "$KB_PROFILE_B64" ] && MISSING="$MISSING APPLE_KEYBOARD_PROFILE_BASE64"
+          [ -z "$TEAM_ID" ] && MISSING="$MISSING APPLE_TEAM_ID"
+
+          if [ "${{ inputs.upload_to_testflight }}" = "true" ]; then
+            if [ "${{ inputs.distribution_method }}" != "app-store" ]; then
+              echo "::error::upload_to_testflight requires distribution_method=app-store"
+              exit 1
+            fi
+            [ -z "$ASC_KEY_ID" ] && MISSING="$MISSING ASC_API_KEY_ID"
+            [ -z "$ASC_ISSUER_ID" ] && MISSING="$MISSING ASC_API_ISSUER_ID"
+            [ -z "$ASC_KEY_B64" ] && MISSING="$MISSING ASC_API_PRIVATE_KEY_BASE64"
+          fi
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required GitHub Actions secrets:$MISSING"
+            echo "See docs/MILESTONE-7-RELEASE-AND-STAGING.md for setup instructions."
+            exit 1
+          fi
+
+      - name: Select Xcode and install XcodeGen
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ] && [ -d "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP"
+          fi
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Install signing certificate & provisioning profiles in temporary keychain
+        id: signing
+        env:
+          CERT_B64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APP_PROFILE_B64: ${{ secrets.APPLE_APP_PROFILE_BASE64 }}
+          KB_PROFILE_B64: ${{ secrets.APPLE_KEYBOARD_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          SIGN_DIR="$RUNNER_TEMP/transkey-signing"
+          KEYCHAIN_PATH="$RUNNER_TEMP/transkey-build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASS"
+
+          mkdir -p "$SIGN_DIR" "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s' "$CERT_B64" | base64 --decode > "$SIGN_DIR/cert.p12"
+          printf '%s' "$APP_PROFILE_B64" | base64 --decode > "$SIGN_DIR/app.mobileprovision"
+          printf '%s' "$KB_PROFILE_B64" | base64 --decode > "$SIGN_DIR/keyboard.mobileprovision"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$SIGN_DIR/cert.p12" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH" >/dev/null
+
+          # Extract provisioning profile UUIDs and names cleanly
+          security cms -D -i "$SIGN_DIR/app.mobileprovision" > "$SIGN_DIR/app_profile.plist"
+          security cms -D -i "$SIGN_DIR/keyboard.mobileprovision" > "$SIGN_DIR/kb_profile.plist"
+
+          APP_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$SIGN_DIR/app_profile.plist")
+          APP_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$SIGN_DIR/app_profile.plist")
+          KB_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$SIGN_DIR/kb_profile.plist")
+          KB_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$SIGN_DIR/kb_profile.plist")
+
+          cp "$SIGN_DIR/app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/${APP_UUID}.mobileprovision"
+          cp "$SIGN_DIR/keyboard.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/${KB_UUID}.mobileprovision"
+
+          {
+            echo "KEYCHAIN_PATH=$KEYCHAIN_PATH"
+            echo "APP_PROFILE_NAME=$APP_NAME"
+            echo "KB_PROFILE_NAME=$KB_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Generate Xcode project, archive, and export signed IPA
+        working-directory: ios
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          xcodegen generate
+
+          BUILD_NUM="${{ inputs.build_number }}"
+          if [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM="${{ github.run_number }}"
+          fi
+
+          DIST_METHOD="${{ inputs.distribution_method }}"
+          if [ "$DIST_METHOD" = "development" ]; then
+            SIGN_IDENTITY="Apple Development"
+          else
+            SIGN_IDENTITY="Apple Distribution"
+          fi
+
+          xcodebuild archive \
+            -project TransKeyAI.xcodeproj \
+            -scheme TransKeyAI \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/TransKeyAI.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
+            APP_PROVISIONING_PROFILE_SPECIFIER="${{ steps.signing.outputs.APP_PROFILE_NAME }}" \
+            KEYBOARD_PROVISIONING_PROFILE_SPECIFIER="${{ steps.signing.outputs.KB_PROFILE_NAME }}" \
+            APP_BUNDLE_IDENTIFIER="${{ inputs.app_bundle_id }}" \
+            APP_GROUP_IDENTIFIER="${{ inputs.app_group_id }}" \
+            TRANSKEY_STAGING_BACKEND_URL="${{ inputs.staging_backend_url }}" \
+            TRANSKEY_DEFAULT_ENVIRONMENT="staging" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM"
+
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>${DIST_METHOD}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${{ inputs.app_bundle_id }}</key>
+              <string>${{ steps.signing.outputs.APP_PROFILE_NAME }}</string>
+              <key>${{ inputs.app_bundle_id }}.keyboard</key>
+              <string>${{ steps.signing.outputs.KB_PROFILE_NAME }}</string>
+            </dict>
+          </dict>
+          </plist>
+          PLIST
+
+          xcodebuild -exportArchive \
+            -archivePath build/TransKeyAI.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -exportPath build/Export
+
+      - name: Verify signed IPA, embedded keyboard extension, entitlements & metadata
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          IPA_FILE=$(ls build/Export/*.ipa | head -n 1)
+          test -f "$IPA_FILE"
+
+          rm -rf build/InspectIPA
+          unzip -q "$IPA_FILE" -d build/InspectIPA
+
+          APP_PATH="build/InspectIPA/Payload/TransKey AI.app"
+          EXT_PATH="$APP_PATH/PlugIns/TransKeyKeyboard.appex"
+          test -d "$APP_PATH"
+          test -d "$EXT_PATH"
+
+          # Verify strict code signatures on BOTH targets
+          codesign --verify --deep --strict --verbose=2 "$EXT_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+          # Verify Bundle IDs, App Groups, Staging URL, Extension Point, Deployment Target, Version
+          APP_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          EXT_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$EXT_PATH/Info.plist")
+          APP_GROUP=$(/usr/libexec/PlistBuddy -c "Print :TransKeyAppGroup" "$APP_PATH/Info.plist")
+          EXT_GROUP=$(/usr/libexec/PlistBuddy -c "Print :TransKeyAppGroup" "$EXT_PATH/Info.plist")
+          APP_STAGING=$(/usr/libexec/PlistBuddy -c "Print :TransKeyStagingBackendURL" "$APP_PATH/Info.plist")
+          EXT_STAGING=$(/usr/libexec/PlistBuddy -c "Print :TransKeyStagingBackendURL" "$EXT_PATH/Info.plist")
+          EXT_POINT=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$EXT_PATH/Info.plist")
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+
+          echo "Verified App ID: $APP_ID (v$VER build $BUILD_VER, iOS $MIN_OS+)"
+          echo "Verified Keyboard ID: $EXT_ID ($EXT_POINT)"
+          echo "Verified App Group parity: $APP_GROUP"
+          echo "Verified Staging URL parity: $APP_STAGING"
+
+          test "$APP_ID" = "${{ inputs.app_bundle_id }}"
+          test "$EXT_ID" = "${{ inputs.app_bundle_id }}.keyboard"
+          test "$APP_GROUP" = "${{ inputs.app_group_id }}"
+          test "$EXT_GROUP" = "$APP_GROUP"
+          test "$APP_STAGING" = "${{ inputs.staging_backend_url }}"
+          test "$EXT_STAGING" = "$APP_STAGING"
+          test "$EXT_POINT" = "com.apple.keyboard-service"
+
+          # Verify embedded App Group entitlements on both signed binaries
+          codesign -d --entitlements :- "$APP_PATH" 2>/dev/null | grep -q "${{ inputs.app_group_id }}"
+          codesign -d --entitlements :- "$EXT_PATH" 2>/dev/null | grep -q "${{ inputs.app_group_id }}"
+
+      - name: Upload signed IPA artifact (short retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TransKeyAI-signed-${{ inputs.distribution_method }}-ipa
+          path: ios/build/Export/*.ipa
+          retention-days: 3
+
+      - name: Upload to TestFlight (optional, app-store method only)
+        if: ${{ inputs.upload_to_testflight && inputs.distribution_method == 'app-store' }}
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEY_DIR="$RUNNER_TEMP/asc-keys"
+          mkdir -p "$KEY_DIR"
+          printf '%s' "$ASC_KEY_B64" | base64 --decode > "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+
+          IPA_FILE=$(ls build/Export/*.ipa | head -n 1)
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA_FILE" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" \
+            --p8-file-path "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Always clean up temporary keychain and signing material
+        if: always()
+        run: |
+          if [ -n "${{ steps.signing.outputs.KEYCHAIN_PATH }}" ]; then
+            security delete-keychain "${{ steps.signing.outputs.KEYCHAIN_PATH }}" 2>/dev/null || true
+          fi
+          rm -rf "$RUNNER_TEMP/transkey-signing" "$RUNNER_TEMP/asc-keys" "$HOME/Library/MobileDevice/Provisioning Profiles" 2>/dev/null || true
