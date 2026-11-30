@@ -274,10 +274,19 @@ if (fs.existsSync(projectYmlPath)) {
     "type: app-extension",
     "embed: true",
     "APPLICATION_EXTENSION_API_ONLY: YES",
+    "INFOPLIST_FILE: TransKeyAI/Info.plist",
+    "CODE_SIGN_ENTITLEMENTS: TransKeyAI/TransKeyAI.entitlements",
+    "INFOPLIST_FILE: TransKeyKeyboard/Info.plist",
+    "CODE_SIGN_ENTITLEMENTS: TransKeyKeyboard/TransKeyKeyboard.entitlements",
   ]) {
     if (!yml.includes(requiredToken)) {
       errors.push(`ios/project.yml is missing required configuration: ${requiredToken}`);
     }
+  }
+  if (/^\s+(info|entitlements):\s*$/m.test(yml)) {
+    errors.push(
+      "ios/project.yml must reference existing plists/entitlements via INFOPLIST_FILE and CODE_SIGN_ENTITLEMENTS (not target info:/entitlements: blocks that overwrite files on xcodegen generate)"
+    );
   }
 }
 

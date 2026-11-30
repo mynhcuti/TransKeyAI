@@ -71,6 +71,11 @@ jobs:
         run: |
           xcodegen generate
           test -d TransKeyAI.xcodeproj
+          git diff --exit-code -- \
+            TransKeyAI/Info.plist \
+            TransKeyAI/TransKeyAI.entitlements \
+            TransKeyKeyboard/Info.plist \
+            TransKeyKeyboard/TransKeyKeyboard.entitlements
           xcodebuild -list -project TransKeyAI.xcodeproj
 
       - name: Discover available iOS Simulator destination
@@ -132,16 +137,20 @@ jobs:
           APP_GROUP=$(/usr/libexec/PlistBuddy -c "Print :TransKeyAppGroup" "$APP_PATH/Info.plist")
           EXT_GROUP=$(/usr/libexec/PlistBuddy -c "Print :TransKeyAppGroup" "$EXT_PATH/Info.plist")
           EXT_POINT=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$EXT_PATH/Info.plist")
+          EXT_PRINCIPAL=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPrincipalClass" "$EXT_PATH/Info.plist")
 
           echo "Main App Bundle ID: $APP_ID"
           echo "Keyboard Extension Bundle ID: $EXT_ID"
           echo "Main App Group: $APP_GROUP"
           echo "Extension App Group: $EXT_GROUP"
           echo "Extension Point: $EXT_POINT"
+          echo "Extension Principal Class: $EXT_PRINCIPAL"
 
           test "$EXT_ID" = "${APP_ID}.keyboard"
+          test -n "$APP_GROUP"
           test "$APP_GROUP" = "$EXT_GROUP"
           test "$EXT_POINT" = "com.apple.keyboard-service"
+          test "$EXT_PRINCIPAL" = "TransKeyKeyboard.KeyboardViewController"
 
       - name: Build Unsigned Device Archive & IPA (Optional manual dispatch)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.package_unsigned_ipa }}
