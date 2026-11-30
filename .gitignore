@@ -1,0 +1,39 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Node / Backend
+backend/node_modules/
+backend/dist/
+backend/coverage/
+backend/.env
+backend/.env.local
+backend/.env.*.local
+*.log
+npm-debug.log*
+
+# iOS / Xcode / Swift
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+ios/TransKeyAI.xcodeproj/
+ios/.build/
+ios/.swiftpm/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+*.p12
+*.cer
+.swiftlint.yml.cache
+
+# Secrets
+*.key
+*.pem
+.env

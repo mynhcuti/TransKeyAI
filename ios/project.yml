@@ -1,0 +1,106 @@
+name: TransKeyAI
+options:
+  bundleIdPrefix: com.transkeyai
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    APP_BUNDLE_IDENTIFIER: com.transkeyai.app
+    APP_GROUP_IDENTIFIER: group.com.transkeyai.shared
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+schemes:
+  TransKeyAI:
+    build:
+      targets:
+        TransKeyAI: all
+        TransKeyKeyboard: all
+        TransKeyCore: all
+        TransKeyCoreTests: [test]
+    test:
+      targets:
+        - name: TransKeyCoreTests
+          parallelizable: true
+
+targets:
+  TransKeyCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: TransKeyCore
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+
+  TransKeyAI:
+    type: application
+    platform: iOS
+    sources:
+      - path: TransKeyAI
+        excludes:
+          - "**/*.plist"
+          - "**/*.entitlements"
+    info:
+      path: TransKeyAI/Info.plist
+    entitlements:
+      path: TransKeyAI/TransKeyAI.entitlements
+    dependencies:
+      - target: TransKeyCore
+      - target: TransKeyKeyboard
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
+        PRODUCT_NAME: TransKey AI
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+
+  TransKeyKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TransKeyKeyboard
+        excludes:
+          - "**/*.plist"
+          - "**/*.entitlements"
+    info:
+      path: TransKeyKeyboard/Info.plist
+    entitlements:
+      path: TransKeyKeyboard/TransKeyKeyboard.entitlements
+    dependencies:
+      - target: TransKeyCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).keyboard
+        PRODUCT_NAME: TransKeyKeyboard
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  TransKeyCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/TransKeyCoreTests
+    dependencies:
+      - target: TransKeyCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).coretests
+        GENERATE_INFOPLIST_FILE: YES
