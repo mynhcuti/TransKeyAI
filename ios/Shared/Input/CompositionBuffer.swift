@@ -20,7 +20,7 @@ public enum ReplacementPlan: Equatable, Sendable {
 /// Tracks user-authored text entered through TransKey AI during the active turn.
 /// Designed around UITextDocumentProxy limitations: never assumes complete access
 /// to arbitrary host text history, and never blindly deletes unsynchronized text.
-public struct CompositionBuffer: Equatable, Sendable {
+public struct CompositionBuffer: Sendable {
     public private(set) var fullText: String = ""
     public private(set) var activeWord: String = ""
     public private(set) var isSynchronized: Bool = true
