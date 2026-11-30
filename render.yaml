@@ -7,7 +7,7 @@ services:
     name: transkey-ai-backend-staging
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerContext: .
     plan: free
     region: singapore
     healthCheckPath: /health

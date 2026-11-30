@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1
+# Build from repository root: docker build -f backend/Dockerfile -t transkey-ai-backend:local .
 
 # --- Stage 1: Build TypeScript with full devDependencies ---
 FROM node:22-alpine AS builder
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.json ./
-COPY src ./src
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
 RUN npm run build
 
 # --- Stage 2: Minimal production runtime (non-root, production deps only) ---
@@ -19,7 +20,7 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
 
-COPY package.json package-lock.json ./
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder --chown=node:node /app/dist ./dist

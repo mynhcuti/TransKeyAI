@@ -1,0 +1,16 @@
+.git
+.github
+.agents
+ios
+docs
+scripts
+README.md
+render.yaml
+backend/node_modules
+backend/dist
+backend/tests
+backend/coverage
+backend/.env
+backend/.env.*
+!backend/.env.example
+**/*.log
