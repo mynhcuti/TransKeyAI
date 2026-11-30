@@ -50,6 +50,8 @@ export function createTranslationProvider(
         model: config.OLLAMA_MODEL,
         apiKey: config.OLLAMA_API_KEY,
         maxOutputTokens: config.OLLAMA_MAX_OUTPUT_TOKENS,
+        numCtx: config.OLLAMA_NUM_CTX,
+        keepAlive: config.OLLAMA_KEEP_ALIVE,
         retryPolicy,
         fetchFn: deps.fetchFn,
       });

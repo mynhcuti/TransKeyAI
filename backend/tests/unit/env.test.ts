@@ -166,5 +166,25 @@ describe("loadConfig (environment validation)", () => {
     expect(localOllama.OLLAMA_MODEL).toBe("qwen2.5:7b");
     expect(localOllama.OLLAMA_API_KEY).toBe("");
     expect(localOllama.OLLAMA_TIMEOUT_MS).toBe(30000);
+    expect(localOllama.OLLAMA_NUM_CTX).toBe(2048);
+    expect(localOllama.OLLAMA_KEEP_ALIVE).toBe("10m");
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "ollama",
+        OLLAMA_MODEL: "qwen2.5:7b",
+        OLLAMA_KEEP_ALIVE: "-1",
+      })
+    ).toThrow(/OLLAMA_KEEP_ALIVE/);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "development",
+        TRANSLATION_PROVIDER: "ollama",
+        OLLAMA_MODEL: "qwen2.5:7b",
+        OLLAMA_KEEP_ALIVE: "2h",
+      })
+    ).toThrow(/OLLAMA_KEEP_ALIVE/);
   });
 });

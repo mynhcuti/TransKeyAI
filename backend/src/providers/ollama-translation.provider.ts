@@ -19,6 +19,8 @@ export interface OllamaProviderOptions {
   model: string;
   apiKey?: string;
   maxOutputTokens: number;
+  numCtx?: number;
+  keepAlive?: string;
   retryPolicy: RetryPolicyOptions;
   fetchFn?: FetchLike;
 }
@@ -47,6 +49,8 @@ export class OllamaTranslationProvider implements TranslationProvider {
   private readonly model: string;
   private readonly apiKey: string;
   private readonly maxOutputTokens: number;
+  private readonly numCtx: number;
+  private readonly keepAlive: string;
   private readonly retryPolicy: RetryPolicyOptions;
   private readonly fetchFn: FetchLike;
 
@@ -61,6 +65,8 @@ export class OllamaTranslationProvider implements TranslationProvider {
     this.model = options.model.trim();
     this.apiKey = (options.apiKey ?? "").trim();
     this.maxOutputTokens = options.maxOutputTokens;
+    this.numCtx = options.numCtx ?? 2048;
+    this.keepAlive = (options.keepAlive ?? "").trim();
     this.retryPolicy = options.retryPolicy;
     this.fetchFn = options.fetchFn ?? fetch;
   }
@@ -72,9 +78,10 @@ export class OllamaTranslationProvider implements TranslationProvider {
     const prompt = buildTranslationPrompt(input);
     const endpoint = `${this.baseUrl}/api/chat`;
 
-    const requestBody = {
+    const requestBody: Record<string, unknown> = {
       model: this.model,
       stream: false,
+      think: false,
       messages: [
         { role: "system", content: prompt.systemInstruction },
         { role: "user", content: prompt.userMessage },
@@ -82,8 +89,12 @@ export class OllamaTranslationProvider implements TranslationProvider {
       options: {
         temperature: 0.2,
         num_predict: this.maxOutputTokens,
+        num_ctx: this.numCtx,
       },
     };
+    if (this.keepAlive) {
+      requestBody.keep_alive = this.keepAlive;
+    }
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",

@@ -68,16 +68,55 @@ describe("OllamaTranslationProvider", () => {
     const payload = JSON.parse(String(init?.body)) as {
       model: string;
       stream: boolean;
+      think: boolean;
+      keep_alive?: string;
       messages: Array<{ role: string; content: string }>;
-      options: { temperature: number; num_predict: number };
+      options: { temperature: number; num_predict: number; num_ctx: number };
     };
     expect(payload.model).toBe("qwen2.5:7b");
     expect(payload.stream).toBe(false);
+    expect(payload.think).toBe(false);
+    expect(payload.keep_alive).toBeUndefined();
     expect(payload.options.temperature).toBe(0.2);
     expect(payload.options.num_predict).toBe(512);
+    expect(payload.options.num_ctx).toBe(2048);
     expect(payload.messages).toHaveLength(2);
     expect(payload.messages[0]?.role).toBe("system");
     expect(payload.messages[1]?.role).toBe("user");
+  });
+
+  it("forwards explicit numCtx and keepAlive options to Ollama /api/chat", async () => {
+    const fetchMock = vi.fn<FetchLike>(async () =>
+      makeJsonResponse({
+        message: { role: "assistant", content: "快打龍" },
+      })
+    );
+
+    const provider = new OllamaTranslationProvider({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "qwen2.5:7b",
+      maxOutputTokens: 256,
+      numCtx: 1024,
+      keepAlive: "10m",
+      retryPolicy: FAST_RETRY,
+      fetchFn: fetchMock,
+    });
+
+    await provider.translate(
+      { text: "Đánh rồng nhanh", sourceLanguage: "vi", targetLanguage: "zh-TW", tone: "gaming" },
+      new AbortController().signal
+    );
+
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const payload = JSON.parse(String(init?.body)) as {
+      think: boolean;
+      keep_alive?: string;
+      options: { num_ctx: number; num_predict: number };
+    };
+    expect(payload.think).toBe(false);
+    expect(payload.keep_alive).toBe("10m");
+    expect(payload.options.num_ctx).toBe(1024);
+    expect(payload.options.num_predict).toBe(256);
   });
 
   it("attaches Bearer Authorization header when OLLAMA_API_KEY is configured for remote/cloud Ollama", async () => {

@@ -48,6 +48,8 @@ const EnvSchema = z.object({
   OLLAMA_API_KEY: z.string().optional().default(""),
   OLLAMA_TIMEOUT_MS: z.coerce.number().int().min(100).max(120000).default(30000),
   OLLAMA_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(64).max(4096).default(1024),
+  OLLAMA_NUM_CTX: z.coerce.number().int().min(512).max(8192).default(2048),
+  OLLAMA_KEEP_ALIVE: z.string().trim().optional().default("10m"),
 
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(60),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
@@ -179,15 +181,38 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
         "Invalid environment configuration: OLLAMA_BASE_URL must be a valid http(s) URL."
       );
     }
+    const keepAlive = config.OLLAMA_KEEP_ALIVE.trim();
+    if (keepAlive && !isSafeOllamaKeepAlive(keepAlive)) {
+      throw new Error(
+        "Invalid environment configuration: OLLAMA_KEEP_ALIVE must be a finite non-negative duration up to 60m (e.g. '0', '5m', '10m', '300s')."
+      );
+    }
     config = {
       ...config,
       OLLAMA_MODEL: model,
       OLLAMA_BASE_URL: stripTrailingSlash(config.OLLAMA_BASE_URL),
       OLLAMA_API_KEY: config.OLLAMA_API_KEY.trim(),
+      OLLAMA_KEEP_ALIVE: keepAlive,
     };
   }
 
   return config;
+}
+
+const MAX_OLLAMA_KEEP_ALIVE_SECONDS = 3600;
+
+function isSafeOllamaKeepAlive(value: string): boolean {
+  if (value === "0") {
+    return true;
+  }
+  const match = /^([1-9]\d*)(s|m|h)?$/.exec(value);
+  if (!match) {
+    return false;
+  }
+  const amount = Number(match[1]);
+  const unit = match[2] ?? "s";
+  const seconds = unit === "h" ? amount * 3600 : unit === "m" ? amount * 60 : amount;
+  return Number.isFinite(seconds) && seconds <= MAX_OLLAMA_KEEP_ALIVE_SECONDS;
 }
 
 function isValidHttpUrl(value: string): boolean {

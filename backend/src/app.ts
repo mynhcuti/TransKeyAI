@@ -41,7 +41,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     trustProxy: config.TRUST_PROXY,
     genReqId: generateRequestId,
     requestTimeout: providerTimeoutMs + 5000,
-    connectionTimeout: 10000,
+    connectionTimeout: providerTimeoutMs + 10000,
   });
 
   const logger = createStructuredLogger(config.LOG_LEVEL, options.logWriter);
