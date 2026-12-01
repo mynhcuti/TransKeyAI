@@ -24,14 +24,16 @@ services:
       - key: TRUST_PROXY
         value: "true"
       - key: TRANSLATION_PROVIDER
-        value: gemini
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash-lite
-      - key: GEMINI_TIMEOUT_MS
+        value: openai-compatible
+      - key: OPENAI_COMPATIBLE_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: OPENAI_COMPATIBLE_MODEL
+        value: qwen/qwen3.8-27b
+      - key: OPENAI_COMPATIBLE_TIMEOUT_MS
         value: "15000"
-      - key: GEMINI_MAX_OUTPUT_TOKENS
+      - key: OPENAI_COMPATIBLE_MAX_OUTPUT_TOKENS
         value: "1024"
-      - key: GEMINI_API_KEY
+      - key: OPENAI_COMPATIBLE_API_KEY
         sync: false
       - key: TRANSLATION_MAX_INPUT_LENGTH
         value: "1000"

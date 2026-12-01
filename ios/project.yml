@@ -15,7 +15,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     APP_BUNDLE_IDENTIFIER: com.transkeyai.app
     APP_GROUP_IDENTIFIER: group.com.transkeyai.shared
-    TRANSKEY_STAGING_BACKEND_URL: https://staging-api.transkeyai.example.com
+    TRANSKEY_STAGING_BACKEND_URL: https://transkey-ai-backend.onrender.com
     TRANSKEY_DEFAULT_ENVIRONMENT: production
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
