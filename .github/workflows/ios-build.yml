@@ -56,9 +56,15 @@ on:
         required: false
         default: "v0.2.0"
         type: string
+      reuse_ipa_run_id:
+        description: "Optional: reuse already-built IPA from an existing run ID (skips macOS rebuild)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   build-and-test-ios:
+    if: ${{ inputs.reuse_ipa_run_id == '' }}
     runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - name: Checkout repository
@@ -216,13 +222,14 @@ jobs:
 
   publish-releases:
     needs: build-and-test-ios
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.package_unsigned_ipa && inputs.publish_release }}
+    if: ${{ always() && (needs.build-and-test-ios.result == 'success' || needs.build-and-test-ios.result == 'skipped') && github.event_name == 'workflow_dispatch' && inputs.package_unsigned_ipa && inputs.publish_release }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
-      - name: Download newly built IPA artifact
+      - name: Download newly built IPA artifact (fresh build)
+        if: ${{ inputs.reuse_ipa_run_id == '' }}
         uses: actions/download-artifact@v4
         with:
           name: TransKeyAI-unsigned-ipa
@@ -230,12 +237,22 @@ jobs:
 
       - name: Publish historical working IPAs and latest release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           CURRENT_SHA: ${{ github.sha }}
+          REUSE_RUN_ID: ${{ inputs.reuse_ipa_run_id }}
         run: |
           set -euo pipefail
+
+          if [ -n "$REUSE_RUN_ID" ]; then
+            mkdir -p release-assets/latest
+            gh run download "$REUSE_RUN_ID" --repo "$REPO" -n "TransKeyAI-unsigned-ipa" -D release-assets/latest
+            REUSED_SHA=$(gh run view "$REUSE_RUN_ID" --repo "$REPO" --json headSha -q .headSha)
+            if [ -n "$REUSED_SHA" ]; then
+              CURRENT_SHA="$REUSED_SHA"
+            fi
+          fi
 
           publish_historical() {
             local TAG="$1"
@@ -276,21 +293,21 @@ jobs:
           # Historical verified working unsigned IPAs (chronological order)
           publish_historical \
             "v0.1.0" \
-            "0245cb8" \
+            "0245cb864727f1e822197bc2b185236990aca126" \
             "46531133104" \
             "TransKey AI v0.1.0 — Milestone 7 Baseline (VI → ZH)" \
             "Bản build IPA đầu tiên chạy ổn định trên macOS CI (Run #13, commit 0245cb8): bàn phím Telex tiếng Việt + dịch VI → zh-CN/zh-TW + preset Liên Quân Đài Loan (傳說對決). Cài đặt qua Sideloadly / AltStore / SideStore."
 
           publish_historical \
             "v0.1.1" \
-            "be2f837" \
+            "be2f83736976068653697dd6edc87beab2f8d860" \
             "46566213169" \
             "TransKey AI v0.1.1 — Staging Render HTTPS + Groq Free Tier" \
             "Bản build IPA (Run #15, commit be2f837): gắn sẵn URL staging HTTPS (https://transkey-ai-backend.onrender.com) làm mặc định và cấu hình Groq free-tier (qwen/qwen3.8-27b) trên backend."
 
           publish_historical \
             "v0.1.2" \
-            "4fa6f77" \
+            "4fa6f776f544fb48070f073f97143d8a7758459b" \
             "46651985307" \
             "TransKey AI v0.1.2 — 12 Ngôn Ngữ Đích + Menu Chọn Nhanh" \
             "Bản build IPA (Run #18, commit 4fa6f77): mở rộng 12 ngôn ngữ đích (zh-CN, zh-TW, en, ja, ko, th, id, fr, de, es, pt, ru) kèm menu UIMenu chọn nhanh 1 chạm ngay trên bàn phím."
