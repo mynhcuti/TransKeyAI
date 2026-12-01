@@ -4,16 +4,30 @@ import TransKeyCore
 final class KeyButton: UIButton {
     let definition: KeyDefinition
     private var currentShiftState: ShiftState = .off
+    private var isPrimaryReturnAction: Bool = false
     private var repeatTimer: Timer?
     private var didTriggerRepeat: Bool = false
+
+    // Spacebar trackpad state
+    private var isTrackpadActive: Bool = false
+    private var suppressNextSpaceTap: Bool = false
+    private var lastTrackpadX: CGFloat = 0
+    private static let trackpadStepPoints: CGFloat = 10
 
     /// Called on normal key tap (suppressed for Backspace when a long-press repeat already fired).
     var onTap: (() -> Void)?
     /// Called repeatedly while holding Backspace.
     var onRepeatTrigger: (() -> Void)?
+    /// Called on touch down/up for character keys so the keyboard renders a floating native key pop-up.
+    var onKeyPreview: ((KeyButton, String?) -> Void)?
+    /// Called while dragging horizontally in Spacebar trackpad mode.
+    var onCursorMove: ((Int) -> Void)?
+    /// Called when Spacebar trackpad mode begins or ends (for subtle haptic feedback).
+    var onTrackpadStateChanged: ((Bool) -> Void)?
 
-    init(definition: KeyDefinition) {
+    init(definition: KeyDefinition, isPrimaryReturnAction: Bool = false) {
         self.definition = definition
+        self.isPrimaryReturnAction = isPrimaryReturnAction
         super.init(frame: .zero)
         configureAppearance()
     }
@@ -58,6 +72,17 @@ final class KeyButton: UIButton {
             addTarget(self, action: #selector(handleBackspaceDown), for: .touchDown)
             addTarget(self, action: #selector(handleBackspaceUpInside), for: .touchUpInside)
             addTarget(self, action: #selector(handleBackspaceCancel), for: [.touchUpOutside, .touchCancel])
+        } else if case .character = definition.action {
+            addTarget(self, action: #selector(handleCharacterDown), for: .touchDown)
+            addTarget(self, action: #selector(handleCharacterUpInside), for: .touchUpInside)
+            addTarget(self, action: #selector(handleCharacterCancel), for: [.touchUpOutside, .touchCancel])
+        } else if case .space = definition.action {
+            addTarget(self, action: #selector(handleSpaceTap), for: .touchUpInside)
+            let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleSpaceTrackpad(_:)))
+            longPress.minimumPressDuration = 0.28
+            longPress.allowableMovement = 24
+            longPress.cancelsTouchesInView = false
+            addGestureRecognizer(longPress)
         } else {
             addTarget(self, action: #selector(handleStandardTap), for: .touchUpInside)
         }
@@ -96,12 +121,24 @@ final class KeyButton: UIButton {
             setTitle(definition.title, for: .normal)
         }
 
+        if case .returnKey = definition.action, isPrimaryReturnAction {
+            setTitleColor(.white, for: .normal)
+            tintColor = .white
+            titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+        } else {
+            setTitleColor(KeyboardTheme.keyForeground, for: .normal)
+            tintColor = KeyboardTheme.keyForeground
+        }
+
         if !isHighlighted {
             backgroundColor = restingBackgroundColor()
         }
     }
 
     private func restingBackgroundColor() -> UIColor {
+        if case .returnKey = definition.action, isPrimaryReturnAction {
+            return KeyboardTheme.accent
+        }
         if case .shift = definition.action {
             return currentShiftState.isUppercase
                 ? KeyboardTheme.keyBackground
@@ -133,6 +170,60 @@ final class KeyButton: UIButton {
 
     @objc private func handleStandardTap() {
         onTap?()
+    }
+
+    @objc private func handleCharacterDown() {
+        onKeyPreview?(self, currentTitle)
+    }
+
+    @objc private func handleCharacterUpInside() {
+        onKeyPreview?(self, nil)
+        onTap?()
+    }
+
+    @objc private func handleCharacterCancel() {
+        onKeyPreview?(self, nil)
+    }
+
+    @objc private func handleSpaceTap() {
+        if suppressNextSpaceTap || isTrackpadActive {
+            suppressNextSpaceTap = false
+            return
+        }
+        onTap?()
+    }
+
+    @objc private func handleSpaceTrackpad(_ gesture: UILongPressGestureRecognizer) {
+        let currentX = gesture.location(in: self).x
+        switch gesture.state {
+        case .began:
+            isTrackpadActive = true
+            suppressNextSpaceTap = true
+            lastTrackpadX = currentX
+            setTitle("◀  di chuyển con trỏ  ▶", for: .normal)
+            titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
+            backgroundColor = KeyboardTheme.accentSoft
+            onTrackpadStateChanged?(true)
+
+        case .changed:
+            guard isTrackpadActive else { return }
+            let deltaX = currentX - lastTrackpadX
+            let steps = Int(deltaX / Self.trackpadStepPoints)
+            if steps != 0 {
+                lastTrackpadX += CGFloat(steps) * Self.trackpadStepPoints
+                onCursorMove?(steps)
+            }
+
+        case .ended, .cancelled, .failed:
+            isTrackpadActive = false
+            setTitle(definition.title, for: .normal)
+            titleLabel?.font = .systemFont(ofSize: 15, weight: .regular)
+            backgroundColor = restingBackgroundColor()
+            onTrackpadStateChanged?(false)
+
+        default:
+            break
+        }
     }
 
     @objc private func handleBackspaceDown() {

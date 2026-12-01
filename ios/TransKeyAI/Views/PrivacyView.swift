@@ -4,42 +4,42 @@ struct PrivacyView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Core Privacy Commitments") {
+                Section("Cam kết quyền riêng tư") {
                     privacyRow(
                         icon: "hand.tap",
-                        title: "Manual Translation Only",
-                        detail: "TransKey AI never streams or collects what you type in the background. Text is sent to the translation backend only when you explicitly tap Translate."
+                        title: "Chỉ dịch khi bạn bấm Dịch",
+                        detail: "TransKey AI không bao giờ âm thầm gửi phím bạn gõ chạy nền. Nội dung chỉ được gửi tới máy chủ khi bạn chủ động nhấn nút Dịch."
                     )
                     privacyRow(
                         icon: "trash.slash",
-                        title: "No Default Storage or Logging",
-                        detail: "The TransKey AI backend does not persist your messages in a database and is designed not to log original or translated text."
+                        title: "Không lưu trữ hay ghi log nội dung",
+                        detail: "Backend không lưu tin nhắn vào cơ sở dữ liệu và không ghi nội dung nguồn hay bản dịch vào log máy chủ."
                     )
                     privacyRow(
                         icon: "lock.fill",
-                        title: "Password Fields Protected",
-                        detail: "When iOS marks a field as secure text entry, TransKey AI suspends its composition buffer and disables the translation button."
+                        title: "Bảo vệ ô mật khẩu",
+                        detail: "Khi iOS báo trường nhập là mật khẩu (Secure Text Entry), TransKey AI tự dừng bộ đệm, ẩn câu chat nhanh và vô hiệu hóa nút Dịch."
                     )
                     privacyRow(
                         icon: "key.slash",
-                        title: "Server-Side AI Credentials",
-                        detail: "AI provider credentials live exclusively on the backend server, never inside the iOS app or keyboard binary."
+                        title: "API key chỉ nằm phía máy chủ",
+                        detail: "Khóa API của nhà cung cấp AI chỉ đặt ở biến môi trường server, không bao giờ nhúng trong file cài đặt iOS."
                     )
                 }
 
-                Section("About \"Allow Full Access\"") {
-                    Text("iOS requires \"Allow Full Access\" for any third-party keyboard that communicates over the network or reads shared App Group preferences. TransKey AI uses Full Access strictly to read your non-secret settings (language, tone, backend URL) and send your text to the configured backend only when you explicitly tap Translate. Offline Vietnamese typing still works with Full Access disabled, and TransKey AI never uses the clipboard as a substitute for UITextDocumentProxy.")
+                Section("Về quyền \"Cho phép truy cập đầy đủ\"") {
+                    Text("iOS yêu cầu bật quyền này để bàn phím có thể gửi yêu cầu HTTPS tới máy chủ dịch và đọc các tùy chọn không nhạy cảm (ngôn ngữ, tone, cỡ phím) từ App Group. Khi tắt quyền này, bạn vẫn gõ tiếng Việt Telex và dùng câu chat nhanh 0 ms bình thường.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Third-Party AI Processing & Honest Limitations") {
-                    Text("When you tap Translate with a live backend configured, the text you chose to translate is sent to your TransKey AI backend and processed by the server's configured AI provider (such as Google Gemini, an OpenAI-compatible provider, or a self-hosted Ollama model). Review your backend deployment and chosen AI provider's privacy terms before translating sensitive content.")
+                Section("Xử lý bởi nhà cung cấp AI bên thứ ba") {
+                    Text("Khi bạn bấm Dịch ở chế độ Live, đoạn chữ bạn chọn sẽ đi qua backend TransKey AI tới nhà cung cấp AI được cấu hình trên server (Groq, Gemini, OpenAI-compatible hoặc Ollama). Tránh dịch thông tin tài chính hay dữ liệu mật khi dùng các gói API miễn phí công cộng.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Privacy")
+            .navigationTitle("Riêng tư")
         }
     }
 

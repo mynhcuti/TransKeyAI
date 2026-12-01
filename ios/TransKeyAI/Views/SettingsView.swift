@@ -3,19 +3,20 @@ import TransKeyCore
 
 struct SettingsView: View {
     @ObservedObject var viewModel: SettingsViewModel
+    @State private var showAdvancedServerSettings: Bool = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Quick Gaming Preset") {
+                Section("Preset chơi game nhanh") {
                     Button {
                         viewModel.settings.applyTaiwanGamingPreset()
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Arena of Valor Taiwan (傳說對決)")
+                                Text("Liên Quân Đài Loan (傳說對決)")
                                     .font(.subheadline.weight(.semibold))
-                                Text("Sets VI → Traditional Chinese (zh-TW) · Gaming tone")
+                                Text("Tự đặt VI → Phồn thể Đài Loan (zh-TW) · Gaming")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -23,20 +24,20 @@ struct SettingsView: View {
                             if viewModel.settings.isTaiwanGamingPresetActive {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
-                                    .accessibilityLabel("Preset active")
+                                    .accessibilityLabel("Preset đang bật")
                             }
                         }
                     }
                 }
 
-                Section("Translation") {
-                    Picker("Target Language", selection: $viewModel.settings.targetLanguage) {
+                Section("Dịch thuật") {
+                    Picker("Ngôn ngữ đích", selection: $viewModel.settings.targetLanguage) {
                         ForEach(TargetLanguage.allCases) { language in
                             Text(language.displayName).tag(language)
                         }
                     }
 
-                    Picker("Tone", selection: $viewModel.settings.tone) {
+                    Picker("Văn phong", selection: $viewModel.settings.tone) {
                         ForEach(TranslationTone.allCases) { tone in
                             Text(tone.displayName).tag(tone)
                         }
@@ -47,51 +48,27 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Vietnamese Typing") {
-                    Toggle("Vietnamese Telex Input", isOn: $viewModel.settings.telexEnabled)
-                    Toggle("Auto-Capitalize Sentences", isOn: $viewModel.settings.autoCapitalize)
+                Section("Bàn phím & Trải nghiệm gõ") {
+                    Toggle("Gõ dấu tiếng Việt Telex", isOn: $viewModel.settings.telexEnabled)
+                    Toggle("Tự động viết hoa đầu câu", isOn: $viewModel.settings.autoCapitalize)
+                    Toggle("Rung phản hồi khi bấm phím (Haptic)", isOn: $viewModel.settings.hapticFeedbackEnabled)
+                    Toggle("Thanh câu gọi combat nhanh (0 ms)", isOn: $viewModel.settings.showQuickCallouts)
+
+                    Picker("Chiều cao bàn phím", selection: $viewModel.settings.keyboardSizePreset) {
+                        ForEach(KeyboardSizePreset.allCases) { preset in
+                            Text(preset.displayName).tag(preset)
+                        }
+                    }
                 }
 
-                Section("Translation Service") {
-                    Toggle("Offline Demo Mode (Mock)", isOn: $viewModel.settings.useMockTranslation)
-
-                    if !viewModel.settings.useMockTranslation {
-                        Picker("Environment", selection: Binding(
-                            get: { viewModel.settings.deploymentEnvironment },
-                            set: { viewModel.settings.selectDeploymentEnvironment($0) }
-                        )) {
-                            ForEach(DeploymentEnvironment.allCases) { env in
-                                Text(env.displayName).tag(env)
-                            }
-                        }
-
-                        TextField("https://api.example.com", text: $viewModel.settings.backendBaseURL)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityLabel("Backend URL")
-
-                        if viewModel.settings.isUsingInsecureNonLocalURL {
-                            Label(
-                                "Use HTTPS for staging and production backends so translation requests stay encrypted in transit.",
-                                systemImage: "exclamationmark.triangle.fill"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                        }
-
-                        Text("AI provider keys are stored only on your backend server — never inside the iOS app or App Group storage.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
+                Section("Kết nối máy chủ dịch") {
                     Button {
                         Task {
                             await viewModel.testBackendConnection()
                         }
                     } label: {
                         HStack {
-                            Text("Test Translation Connection")
+                            Label("Kiểm tra kết nối dịch", systemImage: "antenna.radiowaves.left.and.right")
                             Spacer()
                             if case .testing = viewModel.connectionTestState {
                                 ProgressView()
@@ -112,15 +89,49 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
+
+                    DisclosureGroup("Cấu hình máy chủ (Nâng cao)", isExpanded: $showAdvancedServerSettings) {
+                        Toggle("Chế độ Demo Offline (Mock)", isOn: $viewModel.settings.useMockTranslation)
+
+                        if !viewModel.settings.useMockTranslation {
+                            Picker("Môi trường", selection: Binding(
+                                get: { viewModel.settings.deploymentEnvironment },
+                                set: { viewModel.settings.selectDeploymentEnvironment($0) }
+                            )) {
+                                ForEach(DeploymentEnvironment.allCases) { env in
+                                    Text(env.displayName).tag(env)
+                                }
+                            }
+
+                            TextField("https://api.example.com", text: $viewModel.settings.backendBaseURL)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .accessibilityLabel("Địa chỉ máy chủ backend")
+
+                            if viewModel.settings.isUsingInsecureNonLocalURL {
+                                Label(
+                                    "Nên dùng HTTPS để mã hóa nội dung dịch trên đường truyền.",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            }
+
+                            Text("API key của AI chỉ nằm trên máy chủ backend — không bao giờ lưu trong ứng dụng iOS.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Section {
-                    Button("Reset Preferences to Default", role: .destructive) {
+                    Button("Khôi phục cài đặt mặc định", role: .destructive) {
                         viewModel.resetDefaults()
                     }
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("Cài đặt")
         }
     }
 }

@@ -11,6 +11,21 @@ final class SettingsViewModel: ObservableObject {
         case failure(String)
     }
 
+    struct SandboxTranslationOutcome: Equatable {
+        let sourceText: String
+        let translatedText: String
+        let targetLanguage: TargetLanguage
+        let latencyMs: Int
+        let isMock: Bool
+    }
+
+    enum SandboxTranslationState: Equatable {
+        case idle
+        case translating
+        case success(SandboxTranslationOutcome)
+        case failure(String)
+    }
+
     @Published var settings: TransKeySettings {
         didSet {
             store.save(settings)
@@ -18,6 +33,7 @@ final class SettingsViewModel: ObservableObject {
     }
     @Published var isKeyboardEnabled: Bool = false
     @Published var connectionTestState: ConnectionTestState = .idle
+    @Published var sandboxState: SandboxTranslationState = .idle
 
     private let store: SettingsStoring
 
@@ -39,24 +55,20 @@ final class SettingsViewModel: ObservableObject {
         store.reset()
         settings = TransKeySettings()
         connectionTestState = .idle
+        sandboxState = .idle
     }
 
     func testBackendConnection() async {
         connectionTestState = .testing
 
-        let client: TranslationClientProtocol
-        if settings.useMockTranslation {
-            client = MockTranslationClient(simulatedDelayMilliseconds: 150)
-        } else {
-            guard settings.isConfiguredBackendEndpoint, let url = settings.normalizedBackendURL else {
-                connectionTestState = .failure(
-                    "No backend server is configured yet. Enable Offline Demo Mode (Mock) to preview translation UI, or enter your backend https:// URL."
-                )
-                return
-            }
-            client = TranslationAPIClient(baseURL: url)
+        guard let client = makeActiveClient() else {
+            connectionTestState = .failure(
+                "Chưa cấu hình máy chủ dịch. Bật Chế độ Demo (Offline) hoặc nhập URL https:// của backend."
+            )
+            return
         }
 
+        let start = Date()
         do {
             let response = try await client.translate(
                 TranslationRequest(
@@ -66,9 +78,62 @@ final class SettingsViewModel: ObservableObject {
                     tone: settings.tone
                 )
             )
-            connectionTestState = .success("Connected: \"\(response.translatedText)\"")
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            connectionTestState = .success("Kết nối OK (\(ms) ms): \"\(response.translatedText)\"")
         } catch {
             connectionTestState = .failure(error.localizedDescription)
         }
+    }
+
+    func translateSandboxText(_ rawText: String) async {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            sandboxState = .failure("Hãy nhập hoặc chọn một câu tiếng Việt trước khi dịch.")
+            return
+        }
+
+        guard let client = makeActiveClient() else {
+            sandboxState = .failure(
+                "Chưa có máy chủ dịch. Vào Cài đặt → Máy chủ để nhập URL https:// hoặc bật Chế độ Demo."
+            )
+            return
+        }
+
+        sandboxState = .translating
+        let target = settings.targetLanguage
+        let start = Date()
+
+        do {
+            let response = try await client.translate(
+                TranslationRequest(
+                    text: trimmed,
+                    sourceLanguage: .vietnamese,
+                    targetLanguage: target,
+                    tone: settings.tone
+                )
+            )
+            let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            sandboxState = .success(
+                SandboxTranslationOutcome(
+                    sourceText: trimmed,
+                    translatedText: response.translatedText,
+                    targetLanguage: response.targetLanguage,
+                    latencyMs: ms,
+                    isMock: response.isMock ?? settings.useMockTranslation
+                )
+            )
+        } catch {
+            sandboxState = .failure(error.localizedDescription)
+        }
+    }
+
+    private func makeActiveClient() -> TranslationClientProtocol? {
+        if settings.useMockTranslation {
+            return MockTranslationClient(simulatedDelayMilliseconds: 150)
+        }
+        guard settings.isConfiguredBackendEndpoint, let url = settings.normalizedBackendURL else {
+            return nil
+        }
+        return TranslationAPIClient(baseURL: url)
     }
 }

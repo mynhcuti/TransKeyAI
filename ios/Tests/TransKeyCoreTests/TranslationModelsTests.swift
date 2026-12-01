@@ -179,6 +179,30 @@ final class TranslationModelsTests: XCTestCase {
             XCTAssertEqual(decoded.targetLanguage, language)
             XCTAssertFalse(language.shortCode.isEmpty)
             XCTAssertFalse(language.displayName.isEmpty)
+            XCTAssertFalse(QuickCallout.presets(for: language).isEmpty)
         }
+    }
+
+    func testKeyboardSizePresetAndBackwardCompatibleSettingsDecoding() throws {
+        let compact = TranslationLayoutMetrics.metrics(for: .normal, isCompactHeight: false, sizePreset: .compact)
+        let standard = TranslationLayoutMetrics.metrics(for: .normal, isCompactHeight: false, sizePreset: .standard)
+        let comfortable = TranslationLayoutMetrics.metrics(for: .normal, isCompactHeight: false, sizePreset: .comfortable)
+        XCTAssertLessThan(compact.keyboardRowsHeight, standard.keyboardRowsHeight)
+        XCTAssertGreaterThan(comfortable.keyboardRowsHeight, standard.keyboardRowsHeight)
+
+        let legacyJSON = """
+        {
+          "targetLanguage": "zh-TW",
+          "tone": "gaming",
+          "telexEnabled": true,
+          "autoCapitalize": true
+        }
+        """.data(using: .utf8)!
+
+        let decoded = try JSONDecoder().decode(TransKeySettings.self, from: legacyJSON)
+        XCTAssertEqual(decoded.targetLanguage, .traditionalChinese)
+        XCTAssertTrue(decoded.hapticFeedbackEnabled)
+        XCTAssertEqual(decoded.keyboardSizePreset, .standard)
+        XCTAssertTrue(decoded.showQuickCallouts)
     }
 }

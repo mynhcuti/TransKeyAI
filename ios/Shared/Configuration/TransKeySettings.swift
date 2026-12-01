@@ -26,11 +26,39 @@ public enum DeploymentEnvironment: String, Codable, CaseIterable, Sendable, Iden
     }
 }
 
+/// Height density preset for the custom keyboard rows (especially helpful in landscape games).
+public enum KeyboardSizePreset: String, Codable, CaseIterable, Sendable, Identifiable {
+    case compact
+    case standard
+    case comfortable
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .compact: return "Gọn (Chơi game)"
+        case .standard: return "Chuẩn"
+        case .comfortable: return "Thoải mái"
+        }
+    }
+
+    public var rowHeightDelta: Double {
+        switch self {
+        case .compact: return -16
+        case .standard: return 0
+        case .comfortable: return 18
+        }
+    }
+}
+
 public struct TransKeySettings: Codable, Equatable, Sendable {
     public var targetLanguage: TargetLanguage
     public var tone: TranslationTone
     public var telexEnabled: Bool
     public var autoCapitalize: Bool
+    public var hapticFeedbackEnabled: Bool
+    public var keyboardSizePreset: KeyboardSizePreset
+    public var showQuickCallouts: Bool
     public var deploymentEnvironment: DeploymentEnvironment
     public var backendBaseURL: String
     public var useMockTranslation: Bool
@@ -41,6 +69,9 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         tone: TranslationTone = .natural,
         telexEnabled: Bool = true,
         autoCapitalize: Bool = true,
+        hapticFeedbackEnabled: Bool = true,
+        keyboardSizePreset: KeyboardSizePreset = .standard,
+        showQuickCallouts: Bool = true,
         deploymentEnvironment: DeploymentEnvironment = AppGroupConfig.defaultDeploymentEnvironment,
         backendBaseURL: String? = nil,
         useMockTranslation: Bool = false,
@@ -50,6 +81,9 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         self.tone = tone
         self.telexEnabled = telexEnabled
         self.autoCapitalize = autoCapitalize
+        self.hapticFeedbackEnabled = hapticFeedbackEnabled
+        self.keyboardSizePreset = keyboardSizePreset
+        self.showQuickCallouts = showQuickCallouts
         self.deploymentEnvironment = deploymentEnvironment
         self.backendBaseURL = backendBaseURL ?? deploymentEnvironment.defaultBaseURL
         self.useMockTranslation = useMockTranslation
@@ -61,6 +95,9 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         case tone
         case telexEnabled
         case autoCapitalize
+        case hapticFeedbackEnabled
+        case keyboardSizePreset
+        case showQuickCallouts
         case deploymentEnvironment
         case backendBaseURL
         case useMockTranslation
@@ -74,6 +111,9 @@ public struct TransKeySettings: Codable, Equatable, Sendable {
         tone = try container.decodeIfPresent(TranslationTone.self, forKey: .tone) ?? .natural
         telexEnabled = try container.decodeIfPresent(Bool.self, forKey: .telexEnabled) ?? true
         autoCapitalize = try container.decodeIfPresent(Bool.self, forKey: .autoCapitalize) ?? true
+        hapticFeedbackEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticFeedbackEnabled) ?? true
+        keyboardSizePreset = try container.decodeIfPresent(KeyboardSizePreset.self, forKey: .keyboardSizePreset) ?? .standard
+        showQuickCallouts = try container.decodeIfPresent(Bool.self, forKey: .showQuickCallouts) ?? true
         deploymentEnvironment = try container.decodeIfPresent(DeploymentEnvironment.self, forKey: .deploymentEnvironment) ?? .production
         backendBaseURL = try container.decodeIfPresent(String.self, forKey: .backendBaseURL) ?? AppGroupConfig.defaultBackendBaseURL
         useMockTranslation = try container.decodeIfPresent(Bool.self, forKey: .useMockTranslation) ?? false

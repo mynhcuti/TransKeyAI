@@ -380,7 +380,12 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
     public let actionBarHeight: Double
     public let keyboardRowsHeight: Double
 
-    public static func metrics(for mode: KeyboardMode, isCompactHeight: Bool) -> TranslationLayoutMetrics {
+    public static func metrics(
+        for mode: KeyboardMode,
+        isCompactHeight: Bool,
+        sizePreset: KeyboardSizePreset = .standard
+    ) -> TranslationLayoutMetrics {
+        let delta = sizePreset.rowHeightDelta
         switch (mode, isCompactHeight) {
         case (.normal, false):
             return TranslationLayoutMetrics(
@@ -390,7 +395,7 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
                 inputPaneHeight: 0,
                 resultPaneHeight: 0,
                 actionBarHeight: 0,
-                keyboardRowsHeight: 216
+                keyboardRowsHeight: max(180, 216 + delta)
             )
         case (.normal, true):
             return TranslationLayoutMetrics(
@@ -400,7 +405,7 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
                 inputPaneHeight: 0,
                 resultPaneHeight: 0,
                 actionBarHeight: 0,
-                keyboardRowsHeight: 162
+                keyboardRowsHeight: max(136, 162 + delta)
             )
         case (.translation, false):
             return TranslationLayoutMetrics(
@@ -410,7 +415,7 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
                 inputPaneHeight: 44,
                 resultPaneHeight: 54,
                 actionBarHeight: 34,
-                keyboardRowsHeight: 192
+                keyboardRowsHeight: max(168, 192 + delta)
             )
         case (.translation, true):
             return TranslationLayoutMetrics(
@@ -420,7 +425,7 @@ public struct TranslationLayoutMetrics: Equatable, Sendable {
                 inputPaneHeight: 50,
                 resultPaneHeight: 50,
                 actionBarHeight: 30,
-                keyboardRowsHeight: 146
+                keyboardRowsHeight: max(130, 146 + delta)
             )
         }
     }

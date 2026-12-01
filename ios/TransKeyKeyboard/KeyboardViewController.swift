@@ -9,8 +9,13 @@ final class KeyboardViewController: UIInputViewController {
 
     private let rootStack = UIStackView()
     private let toolbarView = TranslationToolbarView()
+    private let quickCalloutsBar = QuickCalloutsBarView()
     private let panelView = TranslationPanelView()
     private let rowsView = KeyboardRowsView()
+    private let keyPreviewOverlay = UILabel()
+
+    private let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+    private let notificationFeedback = UINotificationFeedbackGenerator()
 
     private var settings: TransKeySettings = TransKeySettings()
     private var stateMachine = KeyboardStateMachine()
@@ -47,6 +52,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        hideKeyPreview()
         rowsView.stopAllRepeatingKeys()
         cancelActiveTranslation()
         renderUI()
@@ -96,6 +102,7 @@ final class KeyboardViewController: UIInputViewController {
         rootStack.axis = .vertical
         rootStack.spacing = 0
         rootStack.addArrangedSubview(toolbarView)
+        rootStack.addArrangedSubview(quickCalloutsBar)
         rootStack.addArrangedSubview(panelView)
         rootStack.addArrangedSubview(rowsView)
 
@@ -107,6 +114,23 @@ final class KeyboardViewController: UIInputViewController {
             rootStack.topAnchor.constraint(equalTo: view.topAnchor),
             rootStack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+
+        // Floating native-style character pop-up overlay (reused across all keys, zero clipping)
+        keyPreviewOverlay.font = .systemFont(ofSize: 30, weight: .regular)
+        keyPreviewOverlay.textAlignment = .center
+        keyPreviewOverlay.textColor = KeyboardTheme.keyForeground
+        keyPreviewOverlay.backgroundColor = KeyboardTheme.keyPreviewBackground
+        keyPreviewOverlay.layer.cornerRadius = 10
+        keyPreviewOverlay.layer.borderWidth = 0.5
+        keyPreviewOverlay.layer.borderColor = KeyboardTheme.keyPreviewBorder.cgColor
+        keyPreviewOverlay.layer.shadowColor = UIColor.black.cgColor
+        keyPreviewOverlay.layer.shadowOpacity = 0.24
+        keyPreviewOverlay.layer.shadowOffset = CGSize(width: 0, height: 3)
+        keyPreviewOverlay.layer.shadowRadius = 6
+        keyPreviewOverlay.layer.masksToBounds = false
+        keyPreviewOverlay.isUserInteractionEnabled = false
+        keyPreviewOverlay.isHidden = true
+        view.addSubview(keyPreviewOverlay)
 
         panelView.isHidden = true
     }
@@ -166,12 +190,20 @@ final class KeyboardViewController: UIInputViewController {
             self?.handleReplaceAction()
         }
 
+        panelView.onCopy = { [weak self] in
+            self?.handleCopyAction()
+        }
+
         panelView.onRetry = { [weak self] in
             self?.retryTranslation()
         }
 
         panelView.onClear = { [weak self] in
             self?.handleClearAction()
+        }
+
+        quickCalloutsBar.onSelectCallout = { [weak self] callout in
+            self?.handleQuickCallout(callout)
         }
 
         // Shared keyboard rows callbacks (never duplicated across modes)
@@ -186,6 +218,20 @@ final class KeyboardViewController: UIInputViewController {
 
         rowsView.onKeyAction = { [weak self] action in
             self?.handleKeyAction(action)
+        }
+
+        rowsView.onKeyPreview = { [weak self] keyButton, text in
+            self?.updateKeyPreview(for: keyButton, text: text)
+        }
+
+        rowsView.onCursorMove = { [weak self] delta in
+            self?.handleCursorMove(by: delta)
+        }
+
+        rowsView.onTrackpadStateChanged = { [weak self] active in
+            if active {
+                self?.triggerLightHaptic()
+            }
         }
     }
 
@@ -232,6 +278,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Key Input
 
     private func handleKeyAction(_ action: KeyAction) {
+        triggerLightHaptic()
         switch action {
         case .character(let char):
             let output: String
@@ -350,6 +397,7 @@ final class KeyboardViewController: UIInputViewController {
                         isMockResult: response.isMock ?? isMock
                     )
                     self.activeTranslationTask = nil
+                    self.triggerSuccessHaptic()
                     self.renderUI()
                 }
             } catch let error as TranslationClientError {
@@ -384,6 +432,7 @@ final class KeyboardViewController: UIInputViewController {
         let outcome = textCoordinator.insertTranslation(translated, proxy: textDocumentProxy)
         if case .inserted = outcome {
             translationMachine.markInserted()
+            triggerSuccessHaptic()
             renderUI()
         }
     }
@@ -402,11 +451,73 @@ final class KeyboardViewController: UIInputViewController {
         switch outcome {
         case .replaced:
             translationMachine.markReplaced()
+            triggerSuccessHaptic()
             renderUI()
         case .cannotReplace(let reason):
             panelView.showInlineNotice(reason)
             renderUI()
         }
+    }
+
+    private func handleCopyAction() {
+        guard let translated = translationMachine.state.translatedText,
+              !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        UIPasteboard.general.string = translated
+        triggerSuccessHaptic()
+        panelView.showInlineNotice("Đã sao chép bản dịch ✓", isSuccess: true)
+    }
+
+    private func handleQuickCallout(_ callout: QuickCallout) {
+        guard textDocumentProxy.isSecureTextEntry != true else { return }
+        triggerLightHaptic()
+        textDocumentProxy.insertText(callout.text)
+        textCoordinator.clearTrackedComposition()
+        syncInputState(fromLocalKeystroke: false)
+        renderUI()
+    }
+
+    private func handleCursorMove(by delta: Int) {
+        guard delta != 0 else { return }
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: delta)
+        textCoordinator.clearTrackedComposition()
+        triggerLightHaptic()
+    }
+
+    private func updateKeyPreview(for button: KeyButton, text: String?) {
+        guard let text, !text.isEmpty else {
+            hideKeyPreview()
+            return
+        }
+        let keyFrame = button.convert(button.bounds, to: view)
+        let previewWidth = max(keyFrame.width + 18, 48)
+        let previewHeight: CGFloat = 56
+        let rawX = keyFrame.midX - (previewWidth / 2)
+        let clampedX = max(4, min(view.bounds.width - previewWidth - 4, rawX))
+        let y = max(2, keyFrame.minY - previewHeight - 4)
+
+        keyPreviewOverlay.text = text
+        keyPreviewOverlay.textColor = KeyboardTheme.keyForeground
+        keyPreviewOverlay.backgroundColor = KeyboardTheme.keyPreviewBackground
+        keyPreviewOverlay.layer.borderColor = KeyboardTheme.keyPreviewBorder.cgColor
+        keyPreviewOverlay.frame = CGRect(x: clampedX, y: y, width: previewWidth, height: previewHeight)
+        keyPreviewOverlay.isHidden = false
+        view.bringSubviewToFront(keyPreviewOverlay)
+    }
+
+    private func hideKeyPreview() {
+        keyPreviewOverlay.isHidden = true
+    }
+
+    private func triggerLightHaptic() {
+        guard settings.hapticFeedbackEnabled else { return }
+        impactFeedback.impactOccurred()
+    }
+
+    private func triggerSuccessHaptic() {
+        guard settings.hapticFeedbackEnabled else { return }
+        notificationFeedback.notificationOccurred(.success)
     }
 
     private func handleClearAction() {
@@ -480,9 +591,11 @@ final class KeyboardViewController: UIInputViewController {
         let isCompactHeight = traitCollection.verticalSizeClass == .compact
         let metrics = TranslationLayoutMetrics.metrics(
             for: translationMachine.mode,
-            isCompactHeight: isCompactHeight
+            isCompactHeight: isCompactHeight,
+            sizePreset: settings.keyboardSizePreset
         )
         toolbarView.applyLayoutMetrics(metrics)
+        quickCalloutsBar.applyCompactHeight(isCompactHeight)
         panelView.applyLayoutMetrics(metrics)
         rowsView.applyLayoutMetrics(metrics)
     }
@@ -502,6 +615,8 @@ final class KeyboardViewController: UIInputViewController {
         let applyVisibility = {
             let isTranslationMode = self.translationMachine.mode == .translation
             self.toolbarView.isHidden = isTranslationMode
+            self.quickCalloutsBar.isHidden = isTranslationMode || isSecure || !self.settings.showQuickCallouts
+            self.quickCalloutsBar.update(for: self.settings.targetLanguage)
             self.panelView.isHidden = !isTranslationMode
             self.panelView.render(
                 presentation: presentation,
@@ -539,11 +654,13 @@ final class KeyboardViewController: UIInputViewController {
 
     private func refreshKeyboardLayout() {
         let returnTitle = KeyboardLayout.returnKeyTitle(for: textDocumentProxy.returnKeyType)
+        let isPrimaryReturn = KeyboardLayout.isPrimaryReturnAction(for: textDocumentProxy.returnKeyType)
         rowsView.render(
             page: stateMachine.page,
             shiftState: stateMachine.shiftState,
             needsGlobeKey: needsInputModeSwitchKey,
-            returnKeyTitle: returnTitle
+            returnKeyTitle: returnTitle,
+            isPrimaryReturnAction: isPrimaryReturn
         )
     }
 }

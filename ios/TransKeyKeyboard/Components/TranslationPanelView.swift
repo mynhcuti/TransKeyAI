@@ -17,6 +17,7 @@ final class TranslationPanelView: UIView {
     var onTranslate: (() -> Void)?
     var onInsert: (() -> Void)?
     var onReplace: (() -> Void)?
+    var onCopy: (() -> Void)?
     var onRetry: (() -> Void)?
     var onClear: (() -> Void)?
 
@@ -55,8 +56,10 @@ final class TranslationPanelView: UIView {
     private let actionsStack = UIStackView()
     private let insertButton = UIButton(type: .system)
     private let replaceButton = UIButton(type: .system)
+    private let copyButton = UIButton(type: .system)
     private let retryButton = UIButton(type: .system)
     private let clearButton = UIButton(type: .system)
+    private var isPulseAnimating = false
 
     // Dynamic height constraints for portrait/landscape adaptation
     private var headerHeightConstraint: NSLayoutConstraint?
@@ -350,7 +353,11 @@ final class TranslationPanelView: UIView {
 
         configureActionButton(replaceButton, title: "Replace", action: #selector(handleReplace))
         replaceButton.accessibilityLabel = "Replace Vietnamese composition"
-        replaceButton.accessibilityHint = "Replaces your tracked Vietnamese composition with the Chinese translation"
+        replaceButton.accessibilityHint = "Replaces your tracked Vietnamese composition with the translation"
+
+        configureActionButton(copyButton, title: "Copy", action: #selector(handleCopy))
+        copyButton.accessibilityLabel = "Copy translation"
+        copyButton.accessibilityHint = "Copies the translated text to the clipboard"
 
         configureActionButton(retryButton, title: "Retry", action: #selector(handleRetry))
         retryButton.accessibilityLabel = "Retry translation"
@@ -363,7 +370,7 @@ final class TranslationPanelView: UIView {
         actionsStack.axis = .horizontal
         actionsStack.distribution = .fillEqually
         actionsStack.spacing = 6
-        [insertButton, replaceButton, retryButton, clearButton].forEach {
+        [insertButton, replaceButton, copyButton, retryButton, clearButton].forEach {
             actionsStack.addArrangedSubview($0)
         }
 
@@ -451,6 +458,7 @@ final class TranslationPanelView: UIView {
         resultTextView.alpha = presentation.isResultDimmed ? 0.50 : 1.0
         resultPlaceholderLabel.text = presentation.resultPlaceholder
         resultPlaceholderLabel.isHidden = !presentation.resultText.isEmpty
+        updateLoadingPulse(active: presentation.isLoading)
 
         // Status banner
         renderBanner(
@@ -468,8 +476,11 @@ final class TranslationPanelView: UIView {
         if let disabledReason = presentation.replaceDisabledReason {
             replaceButton.accessibilityHint = disabledReason
         } else {
-            replaceButton.accessibilityHint = "Replaces your tracked Vietnamese composition with the Chinese translation"
+            replaceButton.accessibilityHint = "Replaces your tracked Vietnamese composition with the translation"
         }
+
+        let canCopy = !presentation.resultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !presentation.isLoading
+        styleActionButton(copyButton, enabled: canCopy, primary: false)
 
         retryButton.isHidden = !presentation.isRetryVisible
         styleActionButton(retryButton, enabled: presentation.isRetryVisible && !presentation.isLoading, primary: false)
@@ -481,8 +492,37 @@ final class TranslationPanelView: UIView {
         styleActionButton(clearButton, enabled: presentation.isClearEnabled, primary: false)
     }
 
-    func showInlineNotice(_ message: String) {
-        renderBanner(icon: "info.circle.fill", text: message, tone: .warning, loading: false)
+    func showInlineNotice(_ message: String, isSuccess: Bool = false) {
+        if isSuccess {
+            statusBanner.isHidden = false
+            statusLabel.text = message
+            statusBanner.backgroundColor = KeyboardTheme.successBackground
+            statusLabel.textColor = KeyboardTheme.successForeground
+            statusSpinner.stopAnimating()
+            statusIcon.isHidden = false
+            statusIcon.image = UIImage(systemName: "checkmark.circle.fill")
+            statusIcon.tintColor = KeyboardTheme.successForeground
+        } else {
+            renderBanner(icon: "info.circle.fill", text: message, tone: .warning, loading: false)
+        }
+    }
+
+    private func updateLoadingPulse(active: Bool) {
+        if active && !isPulseAnimating {
+            isPulseAnimating = true
+            resultPaneView.alpha = 1.0
+            UIView.animate(
+                withDuration: 0.65,
+                delay: 0,
+                options: [.autoreverse, .repeat, .allowUserInteraction]
+            ) {
+                self.resultPaneView.alpha = 0.62
+            }
+        } else if !active && isPulseAnimating {
+            isPulseAnimating = false
+            resultPaneView.layer.removeAllAnimations()
+            resultPaneView.alpha = 1.0
+        }
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -637,6 +677,10 @@ final class TranslationPanelView: UIView {
 
     @objc private func handleReplace() {
         onReplace?()
+    }
+
+    @objc private func handleCopy() {
+        onCopy?()
     }
 
     @objc private func handleRetry() {

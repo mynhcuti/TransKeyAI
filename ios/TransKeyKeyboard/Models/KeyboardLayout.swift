@@ -179,4 +179,13 @@ enum KeyboardLayout {
         default: return "Return"
         }
     }
+
+    static func isPrimaryReturnAction(for returnKeyType: UIReturnKeyType?) -> Bool {
+        switch returnKeyType {
+        case .send, .go, .search, .google, .yahoo, .join:
+            return true
+        default:
+            return false
+        }
+    }
 }

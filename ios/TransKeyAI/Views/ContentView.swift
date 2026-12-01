@@ -8,22 +8,22 @@ struct ContentView: View {
         TabView {
             KeyboardSetupGuideView(viewModel: viewModel)
                 .tabItem {
-                    Label("Setup", systemImage: "keyboard")
+                    Label("Thiết lập", systemImage: "keyboard")
                 }
 
             TranslationSandboxView(viewModel: viewModel)
                 .tabItem {
-                    Label("Test", systemImage: "text.bubble")
+                    Label("Thử dịch", systemImage: "text.bubble")
                 }
 
             SettingsView(viewModel: viewModel)
                 .tabItem {
-                    Label("Settings", systemImage: "slider.horizontal.3")
+                    Label("Cài đặt", systemImage: "slider.horizontal.3")
                 }
 
             PrivacyView()
                 .tabItem {
-                    Label("Privacy", systemImage: "hand.raised.shield")
+                    Label("Riêng tư", systemImage: "hand.raised.shield")
                 }
         }
         .onAppear {

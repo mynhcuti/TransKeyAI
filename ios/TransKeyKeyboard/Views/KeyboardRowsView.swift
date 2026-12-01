@@ -4,6 +4,9 @@ import TransKeyCore
 final class KeyboardRowsView: UIView {
     var onKeyAction: ((KeyAction) -> Void)?
     var onConfigureGlobeButton: ((UIButton) -> Void)?
+    var onKeyPreview: ((KeyButton, String?) -> Void)?
+    var onCursorMove: ((Int) -> Void)?
+    var onTrackpadStateChanged: ((Bool) -> Void)?
 
     private let verticalStack = UIStackView()
     private var activeButtons: [KeyButton] = []
@@ -12,6 +15,7 @@ final class KeyboardRowsView: UIView {
     private var renderedPage: KeyboardPage?
     private var renderedNeedsGlobeKey: Bool?
     private var renderedReturnKeyTitle: String?
+    private var renderedPrimaryReturn: Bool?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -60,12 +64,14 @@ final class KeyboardRowsView: UIView {
         page: KeyboardPage,
         shiftState: ShiftState,
         needsGlobeKey: Bool,
-        returnKeyTitle: String
+        returnKeyTitle: String,
+        isPrimaryReturnAction: Bool = false
     ) {
         let needsStructuralRebuild =
             renderedPage != page
             || renderedNeedsGlobeKey != needsGlobeKey
             || renderedReturnKeyTitle != returnKeyTitle
+            || renderedPrimaryReturn != isPrimaryReturnAction
 
         if !needsStructuralRebuild {
             updateShiftState(shiftState)
@@ -75,12 +81,14 @@ final class KeyboardRowsView: UIView {
         renderedPage = page
         renderedNeedsGlobeKey = needsGlobeKey
         renderedReturnKeyTitle = returnKeyTitle
+        renderedPrimaryReturn = isPrimaryReturnAction
 
         rebuildRows(
             page: page,
             shiftState: shiftState,
             needsGlobeKey: needsGlobeKey,
-            returnKeyTitle: returnKeyTitle
+            returnKeyTitle: returnKeyTitle,
+            isPrimaryReturnAction: isPrimaryReturnAction
         )
     }
 
@@ -98,7 +106,8 @@ final class KeyboardRowsView: UIView {
         page: KeyboardPage,
         shiftState: ShiftState,
         needsGlobeKey: Bool,
-        returnKeyTitle: String
+        returnKeyTitle: String,
+        isPrimaryReturnAction: Bool
     ) {
         stopAllRepeatingKeys()
         activeButtons.removeAll()
@@ -137,7 +146,10 @@ final class KeyboardRowsView: UIView {
 
             var firstButton: KeyButton?
             for definition in rowDefinitions {
-                let button = KeyButton(definition: definition)
+                let button = KeyButton(
+                    definition: definition,
+                    isPrimaryReturnAction: definition.action == .returnKey && isPrimaryReturnAction
+                )
                 button.applyVisualState(shiftState: shiftState)
 
                 if case .nextKeyboard = definition.action {
@@ -151,6 +163,21 @@ final class KeyboardRowsView: UIView {
                 if case .backspace = definition.action {
                     button.onRepeatTrigger = { [weak self] in
                         self?.onKeyAction?(.backspace)
+                    }
+                }
+
+                if case .character = definition.action {
+                    button.onKeyPreview = { [weak self] keyBtn, previewText in
+                        self?.onKeyPreview?(keyBtn, previewText)
+                    }
+                }
+
+                if case .space = definition.action {
+                    button.onCursorMove = { [weak self] delta in
+                        self?.onCursorMove?(delta)
+                    }
+                    button.onTrackpadStateChanged = { [weak self] active in
+                        self?.onTrackpadStateChanged?(active)
                     }
                 }
 

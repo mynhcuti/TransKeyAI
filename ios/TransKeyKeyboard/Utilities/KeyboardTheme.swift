@@ -119,4 +119,34 @@ enum KeyboardTheme {
             ? UIColor(red: 1.0, green: 0.54, blue: 0.54, alpha: 1.0)
             : UIColor(red: 0.75, green: 0.16, blue: 0.16, alpha: 1.0)
     }
+
+    static let successBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.11, green: 0.27, blue: 0.16, alpha: 1.0)
+            : UIColor(red: 0.89, green: 0.97, blue: 0.91, alpha: 1.0)
+    }
+
+    static let successForeground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.45, green: 0.90, blue: 0.56, alpha: 1.0)
+            : UIColor(red: 0.10, green: 0.52, blue: 0.22, alpha: 1.0)
+    }
+
+    static let keyPreviewBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.34, green: 0.34, blue: 0.37, alpha: 1.0)
+            : UIColor.white
+    }
+
+    static let keyPreviewBorder = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.16)
+            : UIColor.black.withAlphaComponent(0.12)
+    }
+
+    static let calloutChipBackground = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.22, green: 0.22, blue: 0.25, alpha: 1.0)
+            : UIColor.white.withAlphaComponent(0.92)
+    }
 }

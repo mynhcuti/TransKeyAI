@@ -10,20 +10,20 @@ struct OnboardingStep: Identifiable, Equatable {
         OnboardingStep(
             id: 0,
             symbolName: "keyboard.badge.ellipsis",
-            title: "Type Vietnamese Anywhere",
-            description: "Write Vietnamese naturally with built-in Telex support directly inside game chats and messaging apps."
+            title: "Gõ tiếng Việt mượt mọi nơi",
+            description: "Bàn phím Telex tích hợp sẵn, phím nổi khi chạm, giữ phím Space kéo con trỏ và thanh câu gọi combat 0 ms ngay trong game."
         ),
         OnboardingStep(
             id: 1,
             symbolName: "character.bubble",
-            title: "One-Tap Chinese Translation",
-            description: "Tap Translate on the keyboard bar when you are ready. Review the Chinese result, then Insert or Replace without leaving your app."
+            title: "Dịch 1 chạm sang 12 ngôn ngữ",
+            description: "Bấm Dịch ngay trên thanh bàn phím để dịch sang Phồn thể Đài Loan, Giản thể, Anh, Nhật, Hàn, Thái… rồi Chèn, Thay thế hoặc Sao chép ngay lập tức."
         ),
         OnboardingStep(
             id: 2,
             symbolName: "hand.raised.shield",
-            title: "Privacy-First by Design",
-            description: "TransKey AI never sends keystrokes automatically. Text is only translated when you press Translate, and password fields are always ignored."
+            title: "Riêng tư làm gốc",
+            description: "TransKey AI không bao giờ tự gửi nội dung bạn gõ. Chỉ dịch khi bạn bấm Dịch, không lưu lịch sử chat và luôn tạm dừng tại ô mật khẩu."
         ),
     ]
 }

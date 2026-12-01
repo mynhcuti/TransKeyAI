@@ -46,6 +46,16 @@ on:
         required: false
         default: "https://transkey-ai-backend.onrender.com"
         type: string
+      publish_release:
+        description: "Publish working unsigned IPAs to GitHub Releases (manual dispatch only)"
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: "GitHub Release tag for this build (e.g. v0.2.0)"
+        required: false
+        default: "v0.2.0"
+        type: string
 
 jobs:
   build-and-test-ios:
@@ -203,3 +213,117 @@ jobs:
           name: TransKeyAI-unsigned-ipa
           path: ios/build/TransKeyAI-unsigned.ipa
           retention-days: 7
+
+  publish-releases:
+    needs: build-and-test-ios
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.package_unsigned_ipa && inputs.publish_release }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download newly built IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: TransKeyAI-unsigned-ipa
+          path: release-assets/latest
+
+      - name: Publish historical working IPAs and latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          publish_historical() {
+            local TAG="$1"
+            local TARGET_SHA="$2"
+            local RUN_ID="$3"
+            local TITLE="$4"
+            local NOTES="$5"
+            local WORK_DIR="release-assets/${TAG}"
+            local SHORT_SHA="${TARGET_SHA:0:7}"
+            local IPA_OUT="${WORK_DIR}/TransKeyAI-${TAG}-${SHORT_SHA}-unsigned.ipa"
+
+            if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+              echo "Release $TAG already exists — skipping historical creation."
+              return 0
+            fi
+
+            mkdir -p "$WORK_DIR"
+            if gh run download "$RUN_ID" --repo "$REPO" -n "TransKeyAI-unsigned-ipa" -D "$WORK_DIR"; then
+              local SRC_IPA
+              SRC_IPA=$(find "$WORK_DIR" -name "*.ipa" | head -n 1 || true)
+              if [ -n "$SRC_IPA" ] && [ -f "$SRC_IPA" ]; then
+                cp "$SRC_IPA" "$IPA_OUT"
+                gh release create "$TAG" "$IPA_OUT" \
+                  --repo "$REPO" \
+                  --target "$TARGET_SHA" \
+                  --title "$TITLE" \
+                  --notes "$NOTES" \
+                  --latest=false
+                echo "Published historical release $TAG ($IPA_OUT)."
+              else
+                echo "::warning::No .ipa found in artifact for run $RUN_ID ($TAG)."
+              fi
+            else
+              echo "::warning::Could not download artifact for run $RUN_ID ($TAG); skipping."
+            fi
+          }
+
+          # Historical verified working unsigned IPAs (chronological order)
+          publish_historical \
+            "v0.1.0" \
+            "0245cb8" \
+            "46531133104" \
+            "TransKey AI v0.1.0 — Milestone 7 Baseline (VI → ZH)" \
+            "Bản build IPA đầu tiên chạy ổn định trên macOS CI (Run #13, commit 0245cb8): bàn phím Telex tiếng Việt + dịch VI → zh-CN/zh-TW + preset Liên Quân Đài Loan (傳說對決). Cài đặt qua Sideloadly / AltStore / SideStore."
+
+          publish_historical \
+            "v0.1.1" \
+            "be2f837" \
+            "46566213169" \
+            "TransKey AI v0.1.1 — Staging Render HTTPS + Groq Free Tier" \
+            "Bản build IPA (Run #15, commit be2f837): gắn sẵn URL staging HTTPS (https://transkey-ai-backend.onrender.com) làm mặc định và cấu hình Groq free-tier (qwen/qwen3.8-27b) trên backend."
+
+          publish_historical \
+            "v0.1.2" \
+            "4fa6f77" \
+            "46651985307" \
+            "TransKey AI v0.1.2 — 12 Ngôn Ngữ Đích + Menu Chọn Nhanh" \
+            "Bản build IPA (Run #18, commit 4fa6f77): mở rộng 12 ngôn ngữ đích (zh-CN, zh-TW, en, ja, ko, th, id, fr, de, es, pt, ru) kèm menu UIMenu chọn nhanh 1 chạm ngay trên bàn phím."
+
+          # Latest build from this workflow run
+          SHORT_SHA="${CURRENT_SHA:0:7}"
+          LATEST_SRC=$(find "release-assets/latest" -name "*.ipa" | head -n 1)
+          test -f "$LATEST_SRC"
+          LATEST_IPA="release-assets/latest/TransKeyAI-${RELEASE_TAG}-${SHORT_SHA}-unsigned.ipa"
+          cp "$LATEST_SRC" "$LATEST_IPA"
+
+          LATEST_NOTES=$(cat <<'EOF'
+          Bản nâng cấp UI/UX toàn diện (Gói 3) cho cả Bàn phím iOS và Ứng dụng chính:
+          - **Phím nổi khi chạm (Key Pop-up Preview)** chuẩn iOS native, không bị che chữ ở hàng phím trên cùng.
+          - **Spacebar Trackpad**: giữ phím Space kéo trái/phải để di chuyển con trỏ sửa chữ tiếng Việt.
+          - **Rung phản hồi (Haptic)** + tô màu nhấn phím `Send / Go / Search` + tùy chọn **Chiều cao bàn phím** (`Gọn (Chơi game)` / `Chuẩn` / `Thoải mái`).
+          - **Nút Copy 1 chạm** + hiệu ứng loading pulse trong khung dịch.
+          - **Thanh câu gọi combat nhanh 0 ms** (Quick Callouts) theo đúng 12 ngôn ngữ đích.
+          - **Việt hóa toàn bộ App chính**: Onboarding, Trang chủ Status Card, Phòng thử dịch tương tác dạng bong bóng chat đo độ trễ (`ms`), và gom Cài đặt máy chủ vào mục Nâng cao.
+          - Sẵn sàng kết nối `https://transkey-ai-backend.onrender.com` (chế độ Staging mặc định).
+
+          > **Lưu ý cài đặt**: Đây là file `.ipa` chưa ký (unsigned) cho iOS 16+. Cài lên iPhone bằng Sideloadly / AltStore / SideStore (giữ nguyên PlugIns/Extensions), sau đó bật bàn phím và bật **Allow Full Access** trong Cài đặt iOS.
+          EOF
+          )
+
+          if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$LATEST_IPA" --repo "$REPO" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$REPO" --title "TransKey AI ${RELEASE_TAG} — UI/UX Polish, Quick Callouts & Vietnamese App" --notes "$LATEST_NOTES" --latest
+          else
+            gh release create "$RELEASE_TAG" "$LATEST_IPA" \
+              --repo "$REPO" \
+              --target "$CURRENT_SHA" \
+              --title "TransKey AI ${RELEASE_TAG} — UI/UX Polish, Quick Callouts & Vietnamese App" \
+              --notes "$LATEST_NOTES" \
+              --latest
+          fi
