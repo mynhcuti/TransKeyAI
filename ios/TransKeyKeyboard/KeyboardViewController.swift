@@ -121,6 +121,10 @@ final class KeyboardViewController: UIInputViewController {
             self?.toggleTargetLanguage()
         }
 
+        toolbarView.onSelectTargetLanguage = { [weak self] language in
+            self?.selectTargetLanguage(language)
+        }
+
         toolbarView.onToggleTelex = { [weak self] in
             self?.toggleTelex()
         }
@@ -136,6 +140,10 @@ final class KeyboardViewController: UIInputViewController {
 
         panelView.onToggleTargetLanguage = { [weak self] in
             self?.toggleTargetLanguage()
+        }
+
+        panelView.onSelectTargetLanguage = { [weak self] language in
+            self?.selectTargetLanguage(language)
         }
 
         panelView.onCycleTone = { [weak self] in
@@ -192,7 +200,12 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func toggleTargetLanguage() {
-        settings.targetLanguage = settings.targetLanguage.toggled()
+        selectTargetLanguage(settings.targetLanguage.toggled())
+    }
+
+    private func selectTargetLanguage(_ newLanguage: TargetLanguage) {
+        guard settings.targetLanguage != newLanguage else { return }
+        settings.targetLanguage = newLanguage
         settingsStore.save(settings)
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
         renderUI()
@@ -490,7 +503,11 @@ final class KeyboardViewController: UIInputViewController {
             let isTranslationMode = self.translationMachine.mode == .translation
             self.toolbarView.isHidden = isTranslationMode
             self.panelView.isHidden = !isTranslationMode
-            self.panelView.render(presentation: presentation, telexEnabled: self.settings.telexEnabled)
+            self.panelView.render(
+                presentation: presentation,
+                targetLanguage: self.settings.targetLanguage,
+                telexEnabled: self.settings.telexEnabled
+            )
             self.toolbarView.update(
                 targetLanguage: self.settings.targetLanguage,
                 telexEnabled: self.settings.telexEnabled,

@@ -44,6 +44,30 @@ public struct MockTranslationClient: TranslationClientProtocol, Sendable {
         "hỗ trợ đường dưới": "支援下路",
     ]
 
+    private static let englishDictionary: [String: String] = [
+        "xin chào": "Hello",
+        "cảm ơn": "Thank you",
+        "cảm ơn bạn": "Thank you",
+        "đi mid đi": "Go mid",
+        "tập trung đánh boss": "Focus on the boss",
+        "đợi tôi một chút": "Wait a moment",
+        "chơi hay lắm": "Well played!",
+    ]
+
+    private static let japaneseDictionary: [String: String] = [
+        "xin chào": "こんにちは",
+        "cảm ơn": "ありがとう",
+        "tập trung đánh boss": "ボスに集中して",
+        "đợi tôi một chút": "ちょっと待って",
+    ]
+
+    private static let koreanDictionary: [String: String] = [
+        "xin chào": "안녕하세요",
+        "cảm ơn": "감사합니다",
+        "tập trung đánh boss": "보스에 집중해",
+        "đợi tôi một chút": "잠깐만 기다려줘",
+    ]
+
     public init(
         simulatedDelayMilliseconds: UInt64 = 250,
         forcedError: TranslationClientError? = nil
@@ -69,10 +93,28 @@ public struct MockTranslationClient: TranslationClientProtocol, Sendable {
             throw forcedError
         }
 
-        let dictionary = request.targetLanguage == .traditionalChinese
-            ? Self.traditionalDictionary
-            : Self.simplifiedDictionary
-        let fallbackPrefix = request.targetLanguage == .traditionalChinese ? "[模擬繁中] " : "[模拟简中] "
+        let dictionary: [String: String]
+        let fallbackPrefix: String
+        switch request.targetLanguage {
+        case .simplifiedChinese:
+            dictionary = Self.simplifiedDictionary
+            fallbackPrefix = "[模拟简中] "
+        case .traditionalChinese:
+            dictionary = Self.traditionalDictionary
+            fallbackPrefix = "[模擬繁中] "
+        case .english:
+            dictionary = Self.englishDictionary
+            fallbackPrefix = "[MOCK EN] "
+        case .japanese:
+            dictionary = Self.japaneseDictionary
+            fallbackPrefix = "[MOCK JA] "
+        case .korean:
+            dictionary = Self.koreanDictionary
+            fallbackPrefix = "[MOCK KO] "
+        default:
+            dictionary = [:]
+            fallbackPrefix = "[MOCK \(request.targetLanguage.compactCode)] "
+        }
 
         let lines = trimmed.components(separatedBy: .newlines)
         let translatedLines = lines.map { rawLine -> String in

@@ -167,7 +167,7 @@ describe("Real AI provider integration via mocked HTTP", () => {
       const badLang = await app.inject({
         method: "POST",
         url: "/v1/translate",
-        payload: { text: "Xin chào", source_language: "vi", target_language: "ko" },
+        payload: { text: "Xin chào", source_language: "vi", target_language: "xx" },
       });
       expect(badLang.statusCode).toBe(400);
       expect(badLang.json().error.code).toBe("UNSUPPORTED_LANGUAGE_PAIR");

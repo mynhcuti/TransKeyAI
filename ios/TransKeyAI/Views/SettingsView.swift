@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
 
                 Section("Translation") {
-                    Picker("Target Chinese", selection: $viewModel.settings.targetLanguage) {
+                    Picker("Target Language", selection: $viewModel.settings.targetLanguage) {
                         ForEach(TargetLanguage.allCases) { language in
                             Text(language.displayName).tag(language)
                         }

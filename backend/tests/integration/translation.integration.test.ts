@@ -122,13 +122,22 @@ describe("POST /v1/translate integration", () => {
       expect(reverseRes.statusCode).toBe(400);
       expect(reverseRes.json().error.code).toBe("UNSUPPORTED_LANGUAGE_PAIR");
 
+      const unknownTargetRes = await app.inject({
+        method: "POST",
+        url: "/v1/translate",
+        payload: { text: "Xin chào", source_language: "vi", target_language: "xx" },
+      });
+      expect(unknownTargetRes.statusCode).toBe(400);
+      expect(unknownTargetRes.json().error.code).toBe("UNSUPPORTED_LANGUAGE_PAIR");
+
       const englishTargetRes = await app.inject({
         method: "POST",
         url: "/v1/translate",
-        payload: { text: "Xin chào", source_language: "vi", target_language: "en" },
+        payload: { text: "Xin chào", source_language: "vi", target_language: "en", tone: "natural" },
       });
-      expect(englishTargetRes.statusCode).toBe(400);
-      expect(englishTargetRes.json().error.code).toBe("UNSUPPORTED_LANGUAGE_PAIR");
+      expect(englishTargetRes.statusCode).toBe(200);
+      expect(englishTargetRes.json().target_language).toBe("en");
+      expect(englishTargetRes.json().translated_text).toBe("Hello");
     } finally {
       await app.close();
     }

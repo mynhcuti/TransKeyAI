@@ -1,5 +1,17 @@
 export type SourceLanguage = "vi";
-export type TargetLanguage = "zh-CN" | "zh-TW";
+export type TargetLanguage =
+  | "zh-CN"
+  | "zh-TW"
+  | "en"
+  | "ja"
+  | "ko"
+  | "th"
+  | "id"
+  | "fr"
+  | "de"
+  | "es"
+  | "pt"
+  | "ru";
 export type TranslationTone = "natural" | "casual" | "polite" | "gaming";
 
 export interface TranslateRequestPayload {

@@ -11,6 +11,7 @@ import TransKeyCore
 final class TranslationPanelView: UIView {
     var onCloseTranslationMode: (() -> Void)?
     var onToggleTargetLanguage: (() -> Void)?
+    var onSelectTargetLanguage: ((TargetLanguage) -> Void)?
     var onCycleTone: (() -> Void)?
     var onToggleTelex: (() -> Void)?
     var onTranslate: (() -> Void)?
@@ -140,8 +141,8 @@ final class TranslationPanelView: UIView {
         directionButton.backgroundColor = KeyboardTheme.secondaryButtonBackground
         directionButton.layer.cornerRadius = 6
         directionButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 7, bottom: 4, right: 7)
-        directionButton.accessibilityHint = "Switches between Simplified and Traditional Chinese"
-        directionButton.addTarget(self, action: #selector(handleToggleLanguage), for: .touchUpInside)
+        directionButton.accessibilityHint = "Choose target translation language"
+        directionButton.showsMenuAsPrimaryAction = true
 
         toneButton.translatesAutoresizingMaskIntoConstraints = false
         toneButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -386,10 +387,26 @@ final class TranslationPanelView: UIView {
 
     func render(
         presentation: TranslationWorkspacePresentation,
+        targetLanguage: TargetLanguage,
         telexEnabled: Bool
     ) {
         directionButton.setTitle(presentation.directionLabel, for: .normal)
-        directionButton.accessibilityLabel = presentation.directionLabel
+        directionButton.accessibilityLabel = "Vietnamese to \(targetLanguage.displayName)"
+        directionButton.menu = UIMenu(
+            title: "Target Language",
+            children: TargetLanguage.allCases.map { language in
+                UIAction(
+                    title: language.displayName,
+                    state: language == targetLanguage ? .on : .off
+                ) { [weak self] _ in
+                    if let onSelect = self?.onSelectTargetLanguage {
+                        onSelect(language)
+                    } else {
+                        self?.onToggleTargetLanguage?()
+                    }
+                }
+            }
+        )
 
         toneButton.setTitle(presentation.toneLabel, for: .normal)
         toneButton.accessibilityLabel = "Tone: \(presentation.toneLabel)"
@@ -428,8 +445,8 @@ final class TranslationPanelView: UIView {
 
         // Result pane
         resultCaptionLabel.text = presentation.isMockBadgeVisible
-            ? "Chinese (\(presentation.directionLabel)) · Mock Preview"
-            : "Chinese (\(presentation.directionLabel))"
+            ? "Translation (\(presentation.directionLabel)) · Mock Preview"
+            : "Translation (\(presentation.directionLabel))"
         resultTextView.text = presentation.resultText
         resultTextView.alpha = presentation.isResultDimmed ? 0.50 : 1.0
         resultPlaceholderLabel.text = presentation.resultPlaceholder

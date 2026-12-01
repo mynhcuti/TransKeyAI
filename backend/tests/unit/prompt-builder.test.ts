@@ -39,6 +39,25 @@ describe("Prompt builder & output normalization", () => {
     expect(taiwanGaming.systemInstruction).toContain("Taiwan");
     expect(taiwanGaming.systemInstruction).toContain("do not output Simplified Chinese");
     expect(taiwanGaming.systemInstruction).toContain("Do not mix Vietnamese or English");
+
+    const japanese = buildTranslationPrompt({
+      text: "Đợi mình một chút",
+      sourceLanguage: "vi",
+      targetLanguage: "ja",
+      tone: "casual",
+    });
+    expect(japanese.systemInstruction).toContain("Japanese (日本語)");
+    expect(japanese.systemInstruction).toContain("Output ONLY the translated Japanese text");
+    expect(japanese.userMessage).toContain("into ja:");
+
+    const english = buildTranslationPrompt({
+      text: "Tập trung đánh rồng",
+      sourceLanguage: "vi",
+      targetLanguage: "en",
+      tone: "gaming",
+    });
+    expect(english.systemInstruction).toContain("English");
+    expect(english.systemInstruction).toContain("Output ONLY the translated English text");
   });
 
   it("isolates prompt injection payloads and escapes closing delimiter tags", () => {

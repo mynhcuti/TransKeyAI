@@ -165,4 +165,20 @@ final class TranslationModelsTests: XCTestCase {
         XCTAssertNil(secure.preservedOriginalText)
         XCTAssertFalse(secure.canRetry)
     }
+
+    func testMultiLanguageTargetEncodingDecodingAndCycling() throws {
+        XCTAssertEqual(TargetLanguage.allCases.count, 12)
+        XCTAssertEqual(TargetLanguage.simplifiedChinese.toggled(), .traditionalChinese)
+        XCTAssertEqual(TargetLanguage.traditionalChinese.toggled(), .english)
+        XCTAssertEqual(TargetLanguage.russian.toggled(), .simplifiedChinese)
+
+        for language in TargetLanguage.allCases {
+            let req = TranslationRequest(text: "Xin chào", targetLanguage: language, tone: .natural)
+            let data = try JSONEncoder().encode(req)
+            let decoded = try JSONDecoder().decode(TranslationRequest.self, from: data)
+            XCTAssertEqual(decoded.targetLanguage, language)
+            XCTAssertFalse(language.shortCode.isEmpty)
+            XCTAssertFalse(language.displayName.isEmpty)
+        }
+    }
 }

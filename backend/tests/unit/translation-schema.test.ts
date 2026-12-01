@@ -13,7 +13,7 @@ describe("validateTranslateRequest", () => {
     });
   });
 
-  it("accepts Traditional Chinese and explicit gaming tone", () => {
+  it("accepts Traditional Chinese, English, Japanese, Korean, Thai, and other supported targets", () => {
     const result = validateTranslateRequest(
       {
         text: "Tập trung đánh boss",
@@ -25,6 +25,14 @@ describe("validateTranslateRequest", () => {
     );
     expect(result.target_language).toBe("zh-TW");
     expect(result.tone).toBe("gaming");
+
+    for (const target of ["en", "ja", "ko", "th", "id", "fr", "de", "es", "pt", "ru"] as const) {
+      const multi = validateTranslateRequest(
+        { text: "Xin chào", source_language: "vi", target_language: target, tone: "natural" },
+        1000
+      );
+      expect(multi.target_language).toBe(target);
+    }
   });
 
   it("rejects empty, whitespace-only, missing, or null text", () => {
@@ -55,8 +63,8 @@ describe("validateTranslateRequest", () => {
     const invalidPairs = [
       { text: "Hello", source_language: "en", target_language: "zh-CN" },
       { text: "你好", source_language: "zh-CN", target_language: "vi" },
-      { text: "Xin chào", source_language: "vi", target_language: "ja" },
-      { text: "Xin chào", source_language: "vi", target_language: "en" },
+      { text: "Xin chào", source_language: "vi", target_language: "vi" },
+      { text: "Xin chào", source_language: "vi", target_language: "xx" },
     ];
 
     for (const body of invalidPairs) {

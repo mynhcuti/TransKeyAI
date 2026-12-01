@@ -36,6 +36,38 @@ const TRADITIONAL_PHRASES: Record<string, string> = {
   "nam ơi, ra gank đường top giúp mình với!": "Nam，來上路幫我gank一下！",
 };
 
+const ENGLISH_PHRASES: Record<string, string> = {
+  "xin chào": "Hello",
+  "cảm ơn": "Thank you",
+  "cảm ơn bạn": "Thank you",
+  "tập trung đánh boss": "Focus on the boss",
+  "đi mid đi": "Go mid",
+  "đợi tôi một chút": "Wait a moment",
+  "chơi hay lắm": "Well played!",
+};
+
+const JAPANESE_PHRASES: Record<string, string> = {
+  "xin chào": "こんにちは",
+  "cảm ơn": "ありがとう",
+  "tập trung đánh boss": "ボスに集中して",
+  "đợi tôi một chút": "ちょっと待って",
+};
+
+const KOREAN_PHRASES: Record<string, string> = {
+  "xin chào": "안녕하세요",
+  "cảm ơn": "감사합니다",
+  "tập trung đánh boss": "보스에 집중해",
+  "đợi tôi một chút": "잠깐만 기다려줘",
+};
+
+const PHRASE_MAPS: Partial<Record<ProviderTranslateInput["targetLanguage"], Record<string, string>>> = {
+  "zh-CN": SIMPLIFIED_PHRASES,
+  "zh-TW": TRADITIONAL_PHRASES,
+  en: ENGLISH_PHRASES,
+  ja: JAPANESE_PHRASES,
+  ko: KOREAN_PHRASES,
+};
+
 /**
  * Deterministic development/test translation provider for Milestone 4.
  * Explicitly identifies itself via `name = "mock"` and `isMock = true`.
@@ -54,8 +86,8 @@ export class MockTranslationProvider implements TranslationProvider {
       throw new DOMException("Aborted", "AbortError");
     }
 
-    const map = input.targetLanguage === "zh-TW" ? TRADITIONAL_PHRASES : SIMPLIFIED_PHRASES;
-    const tag = input.targetLanguage === "zh-TW" ? "[MOCK zh-TW]" : "[MOCK zh-CN]";
+    const map = PHRASE_MAPS[input.targetLanguage] ?? {};
+    const tag = `[MOCK ${input.targetLanguage}]`;
 
     const lines = input.text.split(/\r?\n/);
     const translatedLines = lines.map((rawLine) => {

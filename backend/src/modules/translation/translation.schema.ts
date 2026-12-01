@@ -3,7 +3,20 @@ import { AppError } from "../../utils/errors.js";
 import type { TranslateRequestPayload } from "./translation.types.js";
 
 export const SUPPORTED_SOURCE_LANGUAGES = ["vi"] as const;
-export const SUPPORTED_TARGET_LANGUAGES = ["zh-CN", "zh-TW"] as const;
+export const SUPPORTED_TARGET_LANGUAGES = [
+  "zh-CN",
+  "zh-TW",
+  "en",
+  "ja",
+  "ko",
+  "th",
+  "id",
+  "fr",
+  "de",
+  "es",
+  "pt",
+  "ru",
+] as const;
 export const SUPPORTED_TONES = ["natural", "casual", "polite", "gaming"] as const;
 
 export const SourceLanguageSchema = z.literal("vi");
@@ -72,7 +85,7 @@ export function validateTranslateRequest(
     throw new AppError(
       400,
       "UNSUPPORTED_LANGUAGE_PAIR",
-      "Only one-way Vietnamese (vi) to Chinese (zh-CN, zh-TW) translation is supported."
+      "Only one-way Vietnamese (vi) to supported target languages (zh-CN, zh-TW, en, ja, ko, th, id, fr, de, es, pt, ru) is supported."
     );
   }
 

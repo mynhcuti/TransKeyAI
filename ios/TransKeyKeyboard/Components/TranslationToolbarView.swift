@@ -7,6 +7,7 @@ import TransKeyCore
 final class TranslationToolbarView: UIView {
     var onOpenTranslationMode: (() -> Void)?
     var onToggleTargetLanguage: (() -> Void)?
+    var onSelectTargetLanguage: ((TargetLanguage) -> Void)?
     var onToggleTelex: (() -> Void)?
     var onTapTranslate: (() -> Void)?
 
@@ -48,15 +49,15 @@ final class TranslationToolbarView: UIView {
         modeButton.accessibilityHint = "Switches to the Vietnamese-to-Chinese translation workspace"
         modeButton.addTarget(self, action: #selector(modeTapped), for: .touchUpInside)
 
-        // Language direction pill: VI -> ZH
+        // Language direction pill: VI -> Target Language (1-tap menu picker)
         languageButton.translatesAutoresizingMaskIntoConstraints = false
         languageButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
         languageButton.setTitleColor(KeyboardTheme.keyForeground, for: .normal)
         languageButton.backgroundColor = KeyboardTheme.secondaryButtonBackground
         languageButton.layer.cornerRadius = KeyboardTheme.pillCornerRadius
         languageButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
-        languageButton.accessibilityHint = "Switches between Simplified and Traditional Chinese"
-        languageButton.addTarget(self, action: #selector(languageTapped), for: .touchUpInside)
+        languageButton.accessibilityHint = "Choose target translation language"
+        languageButton.showsMenuAsPrimaryAction = true
 
         // Telex toggle pill
         telexButton.translatesAutoresizingMaskIntoConstraints = false
@@ -145,6 +146,21 @@ final class TranslationToolbarView: UIView {
     ) {
         languageButton.setTitle("VI → \(targetLanguage.shortCode)", for: .normal)
         languageButton.accessibilityLabel = "Vietnamese to \(targetLanguage.displayName)"
+        languageButton.menu = UIMenu(
+            title: "Target Language",
+            children: TargetLanguage.allCases.map { language in
+                UIAction(
+                    title: language.displayName,
+                    state: language == targetLanguage ? .on : .off
+                ) { [weak self] _ in
+                    if let onSelect = self?.onSelectTargetLanguage {
+                        onSelect(language)
+                    } else {
+                        self?.onToggleTargetLanguage?()
+                    }
+                }
+            }
+        )
 
         telexButton.setTitle(telexEnabled ? "Telex" : "ABC", for: .normal)
         telexButton.backgroundColor = telexEnabled ? KeyboardTheme.accentSoft : KeyboardTheme.secondaryButtonBackground
