@@ -30,6 +30,8 @@ export const TranslationToneSchema = z.enum(SUPPORTED_TONES);
  * - Rejects null, missing, empty/whitespace-only, or oversized text without silent truncation.
  * - Rejects unsupported language pairs explicitly.
  */
+const graphemeSegmenter = new Intl.Segmenter("vi", { granularity: "grapheme" });
+
 export function createTranslateRequestSchema(maxInputLength: number) {
   return z
     .object({
@@ -41,7 +43,7 @@ export function createTranslateRequestSchema(maxInputLength: number) {
         .refine((value) => value.trim().length > 0, {
           message: "text must not be empty",
         })
-        .refine((value) => value.trim().length <= maxInputLength, {
+        .refine((value) => Array.from(graphemeSegmenter.segment(value.trim())).length <= maxInputLength, {
           message: `text must not exceed ${maxInputLength} characters`,
         })
         .transform((value) => value.trim()),

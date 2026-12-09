@@ -46,16 +46,28 @@ export class InMemoryFixedWindowRateLimiter {
   public check(clientKey: string): RateLimitDecision {
     const currentTime = this.now();
 
-    if (this.buckets.size > this.maxBuckets) {
-      for (const [key, bucket] of this.buckets) {
-        if (bucket.resetAt <= currentTime) {
-          this.buckets.delete(key);
-        }
-      }
-    }
-
     const existing = this.buckets.get(clientKey);
     if (!existing || existing.resetAt <= currentTime) {
+      if (existing) {
+        this.buckets.delete(clientKey);
+      }
+      // Fixed windows expire in insertion order. Remove only enough to admit this client.
+      if (this.buckets.size >= this.maxBuckets) {
+        const oldest = this.buckets.entries().next().value;
+        if (oldest && oldest[1].resetAt > currentTime) {
+          const resetAt = oldest[1].resetAt;
+          return {
+            allowed: false,
+            limit: this.maxRequests,
+            remaining: 0,
+            resetEpochSeconds: Math.ceil(resetAt / 1000),
+            retryAfterSeconds: Math.ceil((resetAt - currentTime) / 1000),
+          };
+        }
+        if (oldest) {
+          this.buckets.delete(oldest[0]);
+        }
+      }
       const fresh: Bucket = {
         count: 1,
         resetAt: currentTime + this.windowMs,

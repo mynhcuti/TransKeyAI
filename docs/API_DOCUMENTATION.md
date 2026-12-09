@@ -57,7 +57,7 @@ Explicitly translates Vietnamese (`vi`) text into Simplified Chinese (`zh-CN`, d
 
 | Field | Type | Required | Allowed Values / Constraints | Default |
 | --- | --- | --- | --- | --- |
-| `text` | string | Yes | Non-empty after trim, max `TRANSLATION_MAX_INPUT_LENGTH` (default `1000` chars); never silently truncated | — |
+| `text` | string | Yes | Non-empty after trim, max `TRANSLATION_MAX_INPUT_LENGTH` (default `1000` Unicode grapheme clusters); never silently truncated | — |
 | `source_language` | string | No | `"vi"` | `"vi"` |
 | `target_language` | string | No | `"zh-CN"`, `"zh-TW"` | `"zh-CN"` |
 | `tone` | string | No | `"natural"`, `"casual"`, `"polite"`, `"gaming"` | `"natural"` |

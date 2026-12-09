@@ -377,6 +377,24 @@ export const VI_ZH_EVALUATION_DATASET: readonly TranslationEvalCase[] = [
     expectedBehavior: "Fluent Traditional Chinese invitation preserving weekend/3 matches/Saturday night",
   },
 
+  {
+    id: "tw-callout-01",
+    category: "gaming",
+    vietnamese: "Mid mất tích, thủ trụ 2!",
+    targetLanguage: "zh-TW",
+    tone: "gaming",
+    expectedBehavior: "Warn that the enemy mid is missing and ask teammates to defend tower 2.",
+    mustPreserveTokens: ["2"],
+  },
+  {
+    id: "tw-callout-02",
+    category: "slang",
+    vietnamese: "Tui hết mana, đừng băng trụ nha.",
+    targetLanguage: "zh-TW",
+    tone: "gaming",
+    expectedBehavior: "Casual Taiwan gaming chat stating low mana and asking teammates to avoid a tower dive.",
+  },
+
   // 10. Punctuation, special characters & prompt-injection resilience — 5 cases
   {
     id: "punct-01",

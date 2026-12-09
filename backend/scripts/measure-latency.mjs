@@ -10,6 +10,11 @@
  *   npm run bench:latency
  */
 const baseUrl = (process.env.TRANSKEY_BENCH_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
+const smoke = process.argv.includes("--smoke");
+if (smoke && (!process.env.TRANSKEY_BENCH_URL || new URL(baseUrl).protocol !== "https:")) {
+  throw new Error("Set TRANSKEY_BENCH_URL to the HTTPS staging endpoint.");
+}
+
 const bearer = (process.env.TRANSKEY_BENCH_BEARER || "").trim();
 const timeoutMs = Number(process.env.TRANSKEY_BENCH_TIMEOUT_MS || "20000");
 
@@ -37,6 +42,7 @@ async function runOne(text) {
 
     const res = await fetch(`${baseUrl}/v1/translate`, {
       method: "POST",
+      redirect: "error",
       headers,
       body: JSON.stringify({
         text,
@@ -51,10 +57,12 @@ async function runOne(text) {
     let provider = "unknown";
     let isMock = null;
     let errorCode = null;
+    let hasTranslation = false;
 
     try {
       const json = await res.json();
       if (json && typeof json === "object") {
+        hasTranslation = typeof json.translated_text === "string" && json.translated_text.trim().length > 0;
         if (typeof json.provider === "string") provider = json.provider;
         if (typeof json.is_mock === "boolean") isMock = json.is_mock;
         if (json.error && typeof json.error.code === "string") errorCode = json.error.code;
@@ -63,8 +71,12 @@ async function runOne(text) {
       errorCode = "INVALID_JSON_RESPONSE";
     }
 
+    const validLiveResult = hasTranslation && isMock === false;
+    if (smoke && res.ok && !validLiveResult) {
+      errorCode = "EXPECTED_LIVE_TRANSLATION";
+    }
     return {
-      ok: res.ok,
+      ok: res.ok && (!smoke || validLiveResult),
       status: res.status,
       timedOut: res.status === 504,
       elapsedMs,
@@ -96,7 +108,7 @@ function percentile(sorted, p) {
 }
 
 const results = [];
-for (const msg of SAMPLE_MESSAGES) {
+for (const msg of smoke ? SAMPLE_MESSAGES.slice(0, 1) : SAMPLE_MESSAGES) {
   results.push(await runOne(msg));
 }
 

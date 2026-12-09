@@ -3,6 +3,12 @@ import { validateTranslateRequest } from "../../src/modules/translation/translat
 import { AppError } from "../../src/utils/errors.js";
 
 describe("validateTranslateRequest", () => {
+  it("counts emoji and decomposed Vietnamese as grapheme clusters", () => {
+    const text = "a".repeat(998) + "🚀" + "a\u0301";
+    expect(validateTranslateRequest({ text }, 1000).text).toBe(text);
+    expect(() => validateTranslateRequest({ text: text + "!" }, 1000)).toThrow(AppError);
+  });
+
   it("validates a minimal payload and applies vi -> zh-CN defaults", () => {
     const result = validateTranslateRequest({ text: "  Xin chào  " }, 1000);
     expect(result).toEqual({

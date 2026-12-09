@@ -153,11 +153,6 @@ public struct CompositionBuffer: Sendable {
             if context.hasSuffix(fullText) {
                 return .safe(deleteCount: fullText.count)
             }
-            // If host provides a shorter window than fullText, verify full suffix match on the window
-            // only if we never lost synchronization.
-            if isSynchronized, !context.isEmpty, fullText.hasSuffix(context) {
-                return .safe(deleteCount: fullText.count)
-            }
             return .unsafe(
                 reason: "The cursor moved or the app changed the text field. Use Insert to avoid deleting unintended text."
             )

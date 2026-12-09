@@ -68,6 +68,9 @@ export async function executeWithBoundedRetry<T>(
           error.appError.retryAfterSeconds !== undefined
             ? error.appError.retryAfterSeconds * 1000
             : undefined;
+        if (retryAfterMs !== undefined && retryAfterMs > maxDelayMs) {
+          throw error.appError;
+        }
         const backoffMs = computeBackoffDelayMs(
           attempt,
           policy.baseDelayMs,
@@ -108,13 +111,13 @@ export function parseRetryAfterHeader(headerValue: string | null): number | unde
   }
   const asSeconds = Number(headerValue.trim());
   if (Number.isFinite(asSeconds) && asSeconds > 0) {
-    return Math.min(60, Math.ceil(asSeconds));
+    return Math.min(Number.MAX_SAFE_INTEGER, Math.ceil(asSeconds));
   }
   const parsedDate = Date.parse(headerValue);
   if (!Number.isNaN(parsedDate)) {
     const diffSeconds = Math.ceil((parsedDate - Date.now()) / 1000);
     if (diffSeconds > 0) {
-      return Math.min(60, diffSeconds);
+      return diffSeconds;
     }
   }
   return undefined;

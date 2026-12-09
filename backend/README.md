@@ -9,6 +9,7 @@ Privacy-first **Fastify + strict TypeScript + Zod** REST API for the native iOS 
 ## Requirements
 
 - **Node.js**: `>= 20.0.0` LTS (tested on Node 22 LTS / Node 26)
+- Development and tests require Node.js 22.12+ on the Node 22 line, or Node.js 24 and later LTS versions supported by Vitest.
 - **npm**: bundled with Node.js
 
 ---
@@ -143,3 +144,12 @@ Full OpenAPI 3.1 contract: [docs/openapi.yaml](./docs/openapi.yaml)
 | `GET` | `/health` | Public | Liveness check (`status`, `version`, `translation_available`, `provider_mode`) |
 | `GET` | `/v1/health` | Public | Versioned liveness check |
 | `POST` | `/v1/translate` | Enforced when `AUTH_MODE=bearer` | One-way `vi` → `zh-CN` (default) / `zh-TW` translation |
+
+### Staging smoke test
+
+After deploying staging, set `TRANSKEY_BENCH_URL` to the HTTPS endpoint and supply
+`TRANSKEY_BENCH_BEARER` through the environment when bearer authentication is enabled.
+Run `npm run bench:latency -- --smoke` from `backend/`. This sends one fictional
+Vietnamese gaming message and requires a non-empty Traditional Chinese translation
+from a live provider. The command reports status and latency without printing the
+translation or token. Run `npm run bench:latency` for the full sample set.

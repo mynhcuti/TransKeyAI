@@ -6,6 +6,19 @@ import {
 } from "../../src/plugins/rate-limit.js";
 
 describe("InMemoryFixedWindowRateLimiter", () => {
+  it("preserves existing quotas at capacity and reuses expired slots", () => {
+    let now = 1000;
+    const limiter = new InMemoryFixedWindowRateLimiter({
+      maxRequests: 2, maxBuckets: 1, windowMs: 1000, now: () => now,
+    });
+    expect(limiter.check("first").allowed).toBe(true);
+    expect(limiter.check("second")).toMatchObject({ allowed: false, retryAfterSeconds: 1 });
+    expect(limiter.check("first").allowed).toBe(true);
+    expect(limiter.check("first").allowed).toBe(false);
+    now += 1000;
+    expect(limiter.check("second").allowed).toBe(true);
+  });
+
   it("allows requests within window, blocks overflow with Retry-After, and resets after window", () => {
     let now = 1_700_000_000_000;
     const limiter = new InMemoryFixedWindowRateLimiter({

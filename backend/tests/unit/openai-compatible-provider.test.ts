@@ -141,8 +141,7 @@ describe("OpenAICompatibleTranslationProvider", () => {
       code: "PROVIDER_RATE_LIMITED",
       retryAfterSeconds: 7,
     });
-    // Initial attempt + 1 bounded retry = 2 calls
-    expect(rateLimitedFetch).toHaveBeenCalledTimes(2);
+    expect(rateLimitedFetch).toHaveBeenCalledTimes(1);
 
     const quotaFetch = vi.fn<FetchLike>(async () =>
       makeJsonResponse({ error: { code: "insufficient_quota", message: "insufficient_quota" } }, 429)

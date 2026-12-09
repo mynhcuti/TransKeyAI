@@ -46,6 +46,16 @@ final class CompositionBufferTests: XCTestCase {
         XCTAssertEqual(plan, .safe(deleteCount: "Xin chào".count))
     }
 
+    func testReplacementRejectsTruncatedMatchingContext() {
+        var buffer = CompositionBuffer()
+        _ = buffer.insertText("Xin chào", telexEnabled: false)
+        buffer.reconcile(documentContextBeforeInput: "chào")
+
+        guard case .unsafe = buffer.replacementPlan(documentContextBeforeInput: "chào") else {
+            return XCTFail("A matching tail does not verify the entire composition")
+        }
+    }
+
     func testUnsafeReplacementWhenCursorMovedExternally() {
         var buffer = CompositionBuffer()
         for ch in "Xin chaof" {

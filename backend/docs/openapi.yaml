@@ -262,8 +262,7 @@ components:
         text:
           type: string
           minLength: 1
-          maxLength: 1000
-          description: Plain-text Vietnamese input (configurable max via `TRANSLATION_MAX_INPUT_LENGTH`).
+          description: Plain-text Vietnamese input, limited to 1000 Unicode grapheme clusters after trimming by default (configurable via `TRANSLATION_MAX_INPUT_LENGTH`).
         source_language:
           type: string
           enum: ["vi"]
