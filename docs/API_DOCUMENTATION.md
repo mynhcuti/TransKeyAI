@@ -159,3 +159,19 @@ All error responses across all endpoints share one consistent envelope:
 | `TRUST_PROXY` | `"true"` only behind a trusted reverse proxy | `"false"` |
 | `AUTH_MODE` | `disabled` (dev/test only; rejected in prod) or `bearer` | `disabled` |
 | `BACKEND_API_SECRET` | Required (`>= 32` chars) when `AUTH_MODE=bearer` | `""` |
+
+## LibreTranslate preview
+
+Select `TRANSLATION_PROVIDER=libretranslate` on a separate backend.
+`LIBRETRANSLATE_BASE_URL` defaults to `http://127.0.0.1:5000`.
+Set `LIBRETRANSLATE_API_KEY` only if the LibreTranslate instance requires a key.
+The adapter assumes LibreTranslate 1.10 or a compatible API exposing `zh-Hans`
+and `zh-Hant`. Install both target models and the Vietnamese-to-English model
+for the Chinese preview. Tone settings are accepted by TransKey's API, but
+LibreTranslate does not implement tone presets.
+
+The preview IPA uses a separate bundle ID and App Group. In the companion app,
+enter the test backend URL in Settings, then run a Sandbox translation to grant
+local network access before using the keyboard. Use the private Wi-Fi address
+of the **TransKey backend**, and leave its port restricted to that network.
+The server's `provider` field is `libretranslate` on a successful translation.

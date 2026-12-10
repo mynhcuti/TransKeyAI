@@ -11,10 +11,10 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
-    APP_BUNDLE_IDENTIFIER: com.transkeyai.app
-    APP_GROUP_IDENTIFIER: group.com.transkeyai.shared
+    MARKETING_VERSION: "0.2.2"
+    CURRENT_PROJECT_VERSION: "2"
+    APP_BUNDLE_IDENTIFIER: com.transkeyai.app.libre
+    APP_GROUP_IDENTIFIER: group.com.transkeyai.libre
     TRANSKEY_STAGING_BACKEND_URL: https://transkey-ai-backend.onrender.com
     TRANSKEY_DEFAULT_ENVIRONMENT: production
     DEVELOPMENT_TEAM: ""

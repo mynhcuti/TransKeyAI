@@ -13,7 +13,7 @@ const EnvSchema = z.object({
 
   // Explicit provider selection: "none" is safe default so mock never activates silently.
   TRANSLATION_PROVIDER: z
-    .enum(["mock", "none", "gemini", "openai-compatible", "ollama"])
+    .enum(["mock", "none", "gemini", "openai-compatible", "ollama", "libretranslate"])
     .default("none"),
 
   TRANSLATION_MAX_INPUT_LENGTH: z.coerce.number().int().min(10).max(5000).default(1000),
@@ -51,6 +51,9 @@ const EnvSchema = z.object({
   OLLAMA_NUM_CTX: z.coerce.number().int().min(512).max(8192).default(2048),
   OLLAMA_KEEP_ALIVE: z.string().trim().optional().default("10m"),
 
+  LIBRETRANSLATE_BASE_URL: z.string().trim().default("http://127.0.0.1:5000"),
+  LIBRETRANSLATE_API_KEY: z.string().trim().default(""),
+
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(60),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
   TRUST_PROXY: BooleanStringSchema,
@@ -71,6 +74,7 @@ export function resolveActiveProviderTimeoutMs(config: AppConfig): number {
       return config.OPENAI_COMPATIBLE_TIMEOUT_MS;
     case "ollama":
       return config.OLLAMA_TIMEOUT_MS;
+    case "libretranslate":
     case "mock":
     case "none":
       return config.TRANSLATION_TIMEOUT_MS;
@@ -194,6 +198,14 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
       OLLAMA_API_KEY: config.OLLAMA_API_KEY.trim(),
       OLLAMA_KEEP_ALIVE: keepAlive,
     };
+  }
+
+  if (config.TRANSLATION_PROVIDER === "libretranslate") {
+    const baseUrl = config.LIBRETRANSLATE_BASE_URL;
+    if (!isValidHttpUrl(baseUrl)) {
+      throw new Error("Invalid environment configuration: LIBRETRANSLATE_BASE_URL must use http or https.");
+    }
+    config = { ...config, LIBRETRANSLATE_BASE_URL: stripTrailingSlash(baseUrl) };
   }
 
   return config;

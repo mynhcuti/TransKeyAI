@@ -1,5 +1,6 @@
 import type { AppConfig } from "../config/env.js";
 import { GeminiTranslationProvider, type FetchLike } from "./gemini-translation.provider.js";
+import { LibreTranslateProvider } from "./libretranslate.provider.js";
 import { MockTranslationProvider } from "./mock-translation.provider.js";
 import { OllamaTranslationProvider } from "./ollama-translation.provider.js";
 import { OpenAICompatibleTranslationProvider } from "./openai-compatible-translation.provider.js";
@@ -55,6 +56,14 @@ export function createTranslationProvider(
         retryPolicy,
         fetchFn: deps.fetchFn,
       });
+
+    case "libretranslate":
+      return new LibreTranslateProvider(
+        config.LIBRETRANSLATE_BASE_URL,
+        config.LIBRETRANSLATE_API_KEY,
+        retryPolicy,
+        deps.fetchFn
+      );
 
     case "mock":
       return new MockTranslationProvider();
