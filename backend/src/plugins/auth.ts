@@ -39,7 +39,7 @@ export class BearerTokenAuthenticator implements RequestAuthenticator {
   public readonly mode = "bearer";
   private readonly expectedDigest: Buffer;
 
-  constructor(secret: string) {
+  constructor(secret: string, private readonly sessions: AppConfig["MOBILE_SESSIONS"] = []) {
     this.expectedDigest = sha256(secret);
   }
 
@@ -65,7 +65,10 @@ export class BearerTokenAuthenticator implements RequestAuthenticator {
     }
 
     const candidateDigest = sha256(match[1]);
-    if (!crypto.timingSafeEqual(this.expectedDigest, candidateDigest)) {
+    const mobile = /^tk_[A-Za-z0-9_-]{43}$/.test(match[1]) && this.sessions.some(
+      session => session.expiresAt > Date.now() && crypto.timingSafeEqual(session.digest, candidateDigest)
+    );
+    if (!mobile && !crypto.timingSafeEqual(this.expectedDigest, candidateDigest)) {
       return {
         authenticated: false,
         code: "INVALID_AUTHENTICATION",
@@ -82,7 +85,7 @@ export function createAuthenticator(config: AppConfig): RequestAuthenticator {
     case "disabled":
       return new DisabledAuthenticator();
     case "bearer":
-      return new BearerTokenAuthenticator(config.BACKEND_API_SECRET);
+      return new BearerTokenAuthenticator(config.BACKEND_API_SECRET, config.MOBILE_SESSIONS);
   }
 }
 

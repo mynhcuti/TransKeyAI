@@ -140,6 +140,7 @@ public struct TranslationSessionStateMachine: Equatable, Sendable {
     /// Updates target Chinese variant and marks any existing translation for the other variant as stale.
     public mutating func handleTargetLanguageChanged(_ newLanguage: TargetLanguage) {
         guard targetLanguage != newLanguage else { return }
+        cancelActiveTranslation()
         targetLanguage = newLanguage
 
         if case .translated(let snapshot) = state, snapshot.targetLanguage != newLanguage {
@@ -156,6 +157,7 @@ public struct TranslationSessionStateMachine: Equatable, Sendable {
     /// Updates active translation tone and marks any existing translation as stale so the user can re-translate in the new tone.
     public mutating func handleToneChanged(_ newTone: TranslationTone) {
         guard tone != newTone else { return }
+        cancelActiveTranslation()
         tone = newTone
 
         if case .translated(let snapshot) = state {

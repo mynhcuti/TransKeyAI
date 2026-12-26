@@ -11,8 +11,8 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "3"
     APP_BUNDLE_IDENTIFIER: com.transkeyai.app
     APP_GROUP_IDENTIFIER: group.com.transkeyai.shared
     TRANSKEY_STAGING_BACKEND_URL: https://transkey-ai-backend.onrender.com
@@ -54,6 +54,7 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: DeviceSession
       - path: TransKeyAI
         excludes:
           - "**/*.plist"
@@ -79,6 +80,7 @@ targets:
     type: app-extension
     platform: iOS
     sources:
+      - path: DeviceSession
       - path: TransKeyKeyboard
         excludes:
           - "**/*.plist"

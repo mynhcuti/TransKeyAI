@@ -28,12 +28,14 @@ final class SettingsViewModel: ObservableObject {
 
     @Published var settings: TransKeySettings {
         didSet {
+            if settings != oldValue { resetSandbox() }
             store.save(settings)
         }
     }
     @Published var isKeyboardEnabled: Bool = false
     @Published var connectionTestState: ConnectionTestState = .idle
-    @Published var sandboxState: SandboxTranslationState = .idle
+    private var sandboxTask: Task<Void, Never>?
+    @Published private(set) var sandboxState: SandboxTranslationState = .idle
 
     private let store: SettingsStoring
 
@@ -55,6 +57,12 @@ final class SettingsViewModel: ObservableObject {
         store.reset()
         settings = TransKeySettings()
         connectionTestState = .idle
+        resetSandbox()
+    }
+
+    func resetSandbox() {
+        sandboxTask?.cancel()
+        sandboxTask = nil
         sandboxState = .idle
     }
 
@@ -85,7 +93,8 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
-    func translateSandboxText(_ rawText: String) async {
+    func translateSandboxText(_ rawText: String) {
+        resetSandbox()
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             sandboxState = .failure("Hãy nhập hoặc chọn một câu tiếng Việt trước khi dịch.")
@@ -103,27 +112,32 @@ final class SettingsViewModel: ObservableObject {
         let target = settings.targetLanguage
         let start = Date()
 
-        do {
-            let response = try await client.translate(
-                TranslationRequest(
-                    text: trimmed,
-                    sourceLanguage: .vietnamese,
-                    targetLanguage: target,
-                    tone: settings.tone
+        sandboxTask = Task {
+            guard !Task.isCancelled else { return }
+            do {
+                let response = try await client.translate(
+                    TranslationRequest(
+                        text: trimmed,
+                        sourceLanguage: .vietnamese,
+                        targetLanguage: target,
+                        tone: settings.tone
+                    )
                 )
-            )
-            let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
-            sandboxState = .success(
-                SandboxTranslationOutcome(
-                    sourceText: trimmed,
-                    translatedText: response.translatedText,
-                    targetLanguage: response.targetLanguage,
-                    latencyMs: ms,
-                    isMock: response.isMock ?? settings.useMockTranslation
+                guard !Task.isCancelled else { return }
+                let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+                sandboxState = .success(
+                    SandboxTranslationOutcome(
+                        sourceText: trimmed,
+                        translatedText: response.translatedText,
+                        targetLanguage: response.targetLanguage,
+                        latencyMs: ms,
+                        isMock: response.isMock ?? settings.useMockTranslation
+                    )
                 )
-            )
-        } catch {
-            sandboxState = .failure(error.localizedDescription)
+            } catch {
+                guard !Task.isCancelled else { return }
+                sandboxState = .failure(error.localizedDescription)
+            }
         }
     }
 
@@ -134,6 +148,6 @@ final class SettingsViewModel: ObservableObject {
         guard settings.isConfiguredBackendEndpoint, let url = settings.normalizedBackendURL else {
             return nil
         }
-        return TranslationAPIClient(baseURL: url)
+        return TranslationAPIClient(baseURL: url, mobileSession: SessionKeychain.load())
     }
 }

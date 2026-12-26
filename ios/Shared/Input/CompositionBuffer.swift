@@ -49,6 +49,7 @@ public struct CompositionBuffer: Sendable {
 
     /// Processes a typed character or string and returns the delta to apply to the host proxy.
     public mutating func insertText(_ text: String, telexEnabled: Bool) -> TextDelta {
+        if !isSynchronized { clear() }
         if isSecureEntrySuspended {
             return TextDelta(deleteBackwardCount: 0, insertText: text)
         }
@@ -84,6 +85,7 @@ public struct CompositionBuffer: Sendable {
     }
 
     public mutating func insertSpace() -> TextDelta {
+        if !isSynchronized { clear() }
         if isSecureEntrySuspended {
             return TextDelta(deleteBackwardCount: 0, insertText: " ")
         }
@@ -98,6 +100,7 @@ public struct CompositionBuffer: Sendable {
     }
 
     public mutating func deleteBackward() -> TextDelta {
+        if !isSynchronized { clear() }
         if isSecureEntrySuspended {
             return TextDelta(deleteBackwardCount: 1, insertText: "")
         }
@@ -129,17 +132,9 @@ public struct CompositionBuffer: Sendable {
             return
         }
 
-        // Check whether the host's trailing context still matches what we tracked.
-        let compareLength = min(context.count, fullText.count)
-        let contextTail = String(context.suffix(compareLength))
-        let bufferTail = String(fullText.suffix(compareLength))
-
-        if contextTail == bufferTail {
-            isSynchronized = true
-        } else {
-            // Cursor moved or host modified the field externally.
-            isSynchronized = false
-            activeWord = ""
+        // A partial suffix cannot establish ownership of the hidden prefix.
+        if !context.hasSuffix(fullText) {
+            invalidateSynchronization()
         }
     }
 
@@ -170,6 +165,7 @@ public struct CompositionBuffer: Sendable {
     /// Marks the tracked composition as no longer verified against the host field
     /// (for example, when host context disappears or cursor position can no longer be confirmed).
     public mutating func invalidateSynchronization() {
+        fullText = ""
         isSynchronized = false
         activeWord = ""
     }
@@ -186,11 +182,10 @@ public struct CompositionBuffer: Sendable {
     }
 
     /// Resolves the best available source text to translate:
-    /// prefers our tracked composition buffer; falls back cautiously to the last line of
-    /// `documentContextBeforeInput` if the buffer is empty (e.g., user switched into TransKey after typing).
+    /// Use tracked input when it matches. Otherwise preview the host's current line.
     public func resolveTextForTranslation(documentContextBeforeInput: String?) -> String {
         let tracked = trimmedText
-        if !tracked.isEmpty {
+        if isSynchronized, !tracked.isEmpty, documentContextBeforeInput?.hasSuffix(fullText) ?? true {
             return tracked
         }
         guard let context = documentContextBeforeInput else {

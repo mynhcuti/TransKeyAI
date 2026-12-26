@@ -4,6 +4,7 @@ import Foundation
 /// Uses an ephemeral URLSession by default (no disk cache, no cookies, low memory footprint)
 /// suited for iOS Custom Keyboard Extensions, and never embeds third-party AI provider credentials.
 public final class TranslationAPIClient: TranslationClientProtocol, @unchecked Sendable {
+    private let mobileSession: MobileSession?
     private let baseURL: URL
     private let session: URLSession
     private let timeout: TimeInterval
@@ -28,8 +29,10 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
     public init(
         baseURL: URL,
         session: URLSession? = nil,
-        timeout: TimeInterval = AppGroupConfig.requestTimeoutSeconds
+        timeout: TimeInterval = AppGroupConfig.requestTimeoutSeconds,
+        mobileSession: MobileSession? = nil
     ) {
+        self.mobileSession = mobileSession
         self.baseURL = baseURL
         self.timeout = timeout
         self.session = session ?? URLSession(configuration: Self.makeExtensionSafeConfiguration(timeout: timeout))
@@ -55,6 +58,10 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
 
+        if let header = mobileSession?.authorization(for: baseURL) {
+            urlRequest.setValue(header, forHTTPHeaderField: "Authorization")
+        }
+
         let sanitizedRequest = TranslationRequest(
             text: trimmed,
             sourceLanguage: request.sourceLanguage,
@@ -66,7 +73,7 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: urlRequest)
+            (data, response) = try await session.data(for: urlRequest, delegate: RejectTranslationRedirects())
         } catch is CancellationError {
             throw TranslationClientError.cancelled
         } catch let urlError as URLError {
@@ -105,7 +112,7 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         }
 
         guard let decoded = try? decoder.decode(TranslationResponse.self, from: data),
-              decoded.success,
+              decoded.success, decoded.targetLanguage == request.targetLanguage,
               !decoded.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw TranslationClientError.invalidResponse
         }
@@ -126,5 +133,15 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         default:
             return .networkFailure("Network request failed. Please try again.")
         }
+    }
+}
+
+// Neither the message body nor a session credential may follow a redirect.
+private final class RejectTranslationRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

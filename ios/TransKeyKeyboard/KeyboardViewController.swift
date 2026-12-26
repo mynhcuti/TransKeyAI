@@ -54,7 +54,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         hideKeyPreview()
         rowsView.stopAllRepeatingKeys()
-        cancelActiveTranslation()
+        resetDocumentSession()
         renderUI()
     }
 
@@ -77,6 +77,12 @@ final class KeyboardViewController: UIInputViewController {
             self?.applyResponsiveLayout()
             self?.view.layoutIfNeeded()
         })
+    }
+
+    private func resetDocumentSession() {
+        cancelActiveTaskOnly()
+        textCoordinator.clearTrackedComposition()
+        translationMachine.clear()
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -251,6 +257,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func selectTargetLanguage(_ newLanguage: TargetLanguage) {
         guard settings.targetLanguage != newLanguage else { return }
+        cancelActiveTaskOnly()
         settings.targetLanguage = newLanguage
         settingsStore.save(settings)
         translationMachine.handleTargetLanguageChanged(settings.targetLanguage)
@@ -258,6 +265,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func cycleTone() {
+        cancelActiveTaskOnly()
         let allTones = TranslationTone.allCases
         if let idx = allTones.firstIndex(of: settings.tone) {
             settings.tone = allTones[(idx + 1) % allTones.count]
@@ -338,6 +346,14 @@ final class KeyboardViewController: UIInputViewController {
         translationMachine.handleToneChanged(settings.tone)
 
         let sourceText = currentResolvedSourceText()
+        // When text came from the host instead of our composition, show it before sending.
+        let displayed = translationMachine.state.preservedOriginalText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !sourceText.isEmpty, sourceText != textCoordinator.currentBufferText,
+           translationMachine.mode == .normal || displayed != sourceText {
+            resetDocumentSession()
+            switchKeyboardMode(to: .translation)
+            return
+        }
         let availability = currentAvailability()
         let decision = translationMachine.beginTranslation(
             sourceText: sourceText,
@@ -352,6 +368,12 @@ final class KeyboardViewController: UIInputViewController {
         translationMachine.handleToneChanged(settings.tone)
 
         let availability = currentAvailability()
+        let source = currentResolvedSourceText()
+        guard translationMachine.state.preservedOriginalText?.trimmingCharacters(in: .whitespacesAndNewlines) == source else {
+            translationMachine.handleInputChanged(source, isSecureField: textDocumentProxy.isSecureTextEntry == true)
+            renderUI()
+            return
+        }
         let decision = translationMachine.retryTranslation(availability: availability)
         executeTranslationDecision(decision)
     }
@@ -370,7 +392,7 @@ final class KeyboardViewController: UIInputViewController {
         if isMock {
             client = MockTranslationClient()
         } else if let backendURL = settings.normalizedBackendURL {
-            client = TranslationAPIClient(baseURL: backendURL, session: apiSession)
+            client = TranslationAPIClient(baseURL: backendURL, session: apiSession, mobileSession: SessionKeychain.load())
         } else {
             _ = translationMachine.failTranslation(requestID: requestID, error: .invalidEndpointURL)
             renderUI()
@@ -390,6 +412,13 @@ final class KeyboardViewController: UIInputViewController {
                 let response = try await client.translate(request)
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    guard self.translationMachine.activeRequestID == requestID else { return }
+                    guard self.currentResolvedSourceText() == sanitizedText else {
+                        self.activeTranslationTask = nil
+                        self.translationMachine.clear()
+                        self.renderUI()
+                        return
+                    }
                     _ = self.translationMachine.completeTranslation(
                         requestID: requestID,
                         translatedText: response.translatedText,
@@ -403,6 +432,7 @@ final class KeyboardViewController: UIInputViewController {
             } catch let error as TranslationClientError {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    guard self.translationMachine.activeRequestID == requestID else { return }
                     _ = self.translationMachine.failTranslation(requestID: requestID, error: error)
                     self.activeTranslationTask = nil
                     self.renderUI()
@@ -410,6 +440,7 @@ final class KeyboardViewController: UIInputViewController {
             } catch {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    guard self.translationMachine.activeRequestID == requestID else { return }
                     _ = self.translationMachine.failTranslation(
                         requestID: requestID,
                         error: .networkFailure("Unable to complete translation request.")
@@ -424,7 +455,8 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Result Actions
 
     private func handleInsertAction() {
-        guard translationMachine.canInsert(),
+        guard textDocumentProxy.isSecureTextEntry != true,
+              translationMachine.canInsert(),
               let translated = translationMachine.state.translatedText else {
             return
         }
@@ -481,7 +513,8 @@ final class KeyboardViewController: UIInputViewController {
     private func handleCursorMove(by delta: Int) {
         guard delta != 0 else { return }
         textDocumentProxy.adjustTextPosition(byCharacterOffset: delta)
-        textCoordinator.clearTrackedComposition()
+        resetDocumentSession()
+        renderUI()
         triggerLightHaptic()
     }
 
@@ -554,10 +587,6 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func currentResolvedSourceText() -> String {
-        let tracked = textCoordinator.rawBufferText
-        if !tracked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return tracked
-        }
         return textCoordinator.resolveTextForTranslation(proxy: textDocumentProxy)
     }
 
@@ -577,8 +606,8 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
 
-        let trackedText = textCoordinator.rawBufferText
-        if fromLocalKeystroke || !trackedText.isEmpty {
+        let trackedText = fromLocalKeystroke ? textCoordinator.rawBufferText : currentResolvedSourceText()
+        if fromLocalKeystroke || translationMachine.state.preservedOriginalText != nil || !textCoordinator.rawBufferText.isEmpty {
             let previousRequestID = translationMachine.activeRequestID
             translationMachine.handleInputChanged(trackedText, isSecureField: false)
             if previousRequestID != nil && translationMachine.activeRequestID == nil {

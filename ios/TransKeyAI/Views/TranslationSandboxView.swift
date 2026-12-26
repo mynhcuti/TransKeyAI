@@ -44,9 +44,8 @@ struct TranslationSandboxView: View {
                     HStack(spacing: 10) {
                         Button {
                             isEditorFocused = false
-                            Task {
-                                await viewModel.translateSandboxText(messageText)
-                            }
+                            copiedBannerVisible = false
+                            viewModel.translateSandboxText(messageText)
                         } label: {
                             HStack(spacing: 6) {
                                 if case .translating = viewModel.sandboxState {
@@ -69,7 +68,7 @@ struct TranslationSandboxView: View {
                         if !messageText.isEmpty {
                             Button("Xóa", role: .destructive) {
                                 messageText = ""
-                                viewModel.sandboxState = .idle
+                                viewModel.resetSandbox()
                             }
                             .buttonStyle(.bordered)
                         }
@@ -173,6 +172,11 @@ struct TranslationSandboxView: View {
                     }
                 }
             }
+            .onChange(of: messageText) { _ in
+                copiedBannerVisible = false
+                viewModel.resetSandbox()
+            }
+            .onDisappear { viewModel.resetSandbox() }
             .navigationTitle("Thử dịch")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

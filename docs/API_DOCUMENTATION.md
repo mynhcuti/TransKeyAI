@@ -34,7 +34,7 @@ Returns service liveness and provider availability without requiring authenticat
 
 `POST /v1/translate`
 
-Explicitly translates Vietnamese (`vi`) text into Simplified Chinese (`zh-CN`, default) or Traditional Chinese (`zh-TW`).
+Explicitly translates Vietnamese (`vi`) text to one of 12 targets.
 
 ### Request Headers
 
@@ -59,7 +59,7 @@ Explicitly translates Vietnamese (`vi`) text into Simplified Chinese (`zh-CN`, d
 | --- | --- | --- | --- | --- |
 | `text` | string | Yes | Non-empty after trim, max `TRANSLATION_MAX_INPUT_LENGTH` (default `1000` Unicode grapheme clusters); never silently truncated | — |
 | `source_language` | string | No | `"vi"` | `"vi"` |
-| `target_language` | string | No | `"zh-CN"`, `"zh-TW"` | `"zh-CN"` |
+| `target_language` | string | No | `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `th`, `id`, `fr`, `de`, `es`, `pt`, `ru` | `"zh-CN"` |
 | `tone` | string | No | `"natural"`, `"casual"`, `"polite"`, `"gaming"` | `"natural"` |
 
 Unknown fields (including client-supplied provider names) are rejected (`strict` schema validation).
@@ -106,7 +106,7 @@ All error responses across all endpoints share one consistent envelope:
 | --- | --- | --- |
 | `400` | `INVALID_JSON` | Malformed JSON request body |
 | `400` | `VALIDATION_ERROR` | Empty/null/missing text, oversized text, invalid tone, or unknown field |
-| `400` | `UNSUPPORTED_LANGUAGE_PAIR` | Source/target language outside one-way `vi` → `zh-CN`/`zh-TW` |
+| `400` | `UNSUPPORTED_LANGUAGE_PAIR` | Unsupported source or target language |
 | `401` | `AUTHENTICATION_REQUIRED` | Missing `Authorization` header when `AUTH_MODE=bearer` |
 | `401` | `INVALID_AUTHENTICATION` | Invalid scheme or credential when `AUTH_MODE=bearer` |
 | `404` | `NOT_FOUND` | Unknown endpoint |
@@ -159,3 +159,15 @@ All error responses across all endpoints share one consistent envelope:
 | `TRUST_PROXY` | `"true"` only behind a trusted reverse proxy | `"false"` |
 | `AUTH_MODE` | `disabled` (dev/test only; rejected in prod) or `bearer` | `disabled` |
 | `BACKEND_API_SECRET` | Required (`>= 32` chars) when `AUTH_MODE=bearer` | `""` |
+
+## Private mobile sessions
+
+1. Deploy the updated backend with AUTH_MODE=bearer over HTTPS. Keep BACKEND_API_SECRET private on the server. The existing server credential remains valid.
+2. From backend/ run **node scripts/issue-session.mjs** once per tester on a trusted interactive terminal. The code expires 24 hours after issuance. Avoid screen sharing, logging or committing terminal output.
+3. Set **MOBILE_SESSIONS** in your hosting dashboard to the printed digest:expiry entry. Append multiple entries with commas and no spaces (8192 characters maximum). Restart the service to load changes. To revoke access, remove the entry and restart. Malformed entries prevent startup.
+4. Deliver only the tk_ code privately. In the app open Cài đặt → Kết nối máy chủ dịch → Cấu hình máy chủ (Nâng cao). Turn off demo mode, enter the final HTTPS base URL without /v1/translate, save the code and test the connection. The app rejects redirects. Both signed targets need the same provisioned App Group. Enable Full Access for live keyboard use.
+5. A 401 can mean a missing, expired or invalid credential. Issue a fresh code to renew. Codes are transferable bearer credentials for controlled testing. They do not attest hardware identity. There is no automatic renewal or public registration.
+
+## Translation evaluation
+
+The offline suite checks prompt construction and response heuristics. The live suite uses provider quota and requires RUN_LIVE_TRANSLATION_TESTS=true with a configured provider. Run npm run test:live for the smoke set or also set LIVE_EVAL_ALL=true for 46 Chinese cases plus 24 inputs across 12 targets. Script and greeting checks cannot establish fluency, meaning or regional accuracy.

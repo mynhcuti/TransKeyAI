@@ -50,3 +50,13 @@ Simulator tests do **not** prove third-party app or game chat compatibility. Run
 1. **Some iOS games block third-party keyboards**: iOS allows host apps to opt out via `application(_:shouldAllowExtensionPointIdentifier:)`. When a game disables third-party keyboards, iOS automatically forces Apple's built-in keyboard — no third-party keyboard can override this.
 2. **Restricted `UITextDocumentProxy` context in Unity / Unreal / custom game engines**: Some games return `nil` for `documentContextBeforeInput` or handle cursor edits outside UIKit. TransKey AI uses an internal `CompositionBuffer` to track what you typed and refuses to blindly delete unknown text if synchronization is lost — always offering safe **Insert** as a fallback.
 3. **Landscape mode in games**: Keyboard height is constrained tightly in landscape mode on smaller iPhones. Test both portrait and landscape chat overlays on your target device.
+
+## 4. Private beta regression checklist
+
+Pending physical iPhone verification with the new build. Use fictional messages only.
+
+- With a [private session](API_DOCUMENTATION.md#private-mobile-sessions), verify the app connection and then translate from the keyboard. Remove the code and confirm both report 401 on the next live request.
+- Change the base URL and verify the old session is never applied. Check a redirect returns an error without replaying the text.
+- In the sandbox, start a slow translation, tap Xóa and enter another phrase. The old response must never repopulate the view. Repeat while switching target and tone.
+- Change fields, move the cursor and edit outside the keyboard during translation. Verify that the old result cannot be inserted and that the first tap previews host text before sending.
+- Try a long sentence in a host that truncates context. Verify the visible source before translating and ensure Replace cannot remove an unverified prefix. Try a host that never supplies readable context separately.

@@ -2,6 +2,17 @@ import XCTest
 @testable import TransKeyCore
 
 final class TranslationSessionStateMachineTests: XCTestCase {
+    func testSwitchingTargetOrToneInvalidatesInFlightResults() {
+        var machine = TranslationSessionStateMachine()
+        _ = machine.beginTranslation(sourceText: "hello", availability: .available(isMock: true))
+        machine.handleTargetLanguageChanged(.english)
+        XCTAssertNil(machine.activeRequestID)
+        _ = machine.beginTranslation(sourceText: "hello", availability: .available(isMock: true))
+        machine.handleToneChanged(.polite)
+        XCTAssertNil(machine.activeRequestID)
+        XCTAssertFalse(machine.state.isTranslating)
+    }
+
     func testInitialStateIsIdleInNormalMode() {
         let machine = TranslationSessionStateMachine()
         XCTAssertEqual(machine.mode, .normal)

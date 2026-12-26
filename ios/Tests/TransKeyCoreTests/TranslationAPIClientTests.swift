@@ -26,6 +26,36 @@ private final class StubURLProtocol: URLProtocol {
 }
 
 final class TranslationAPIClientTests: XCTestCase {
+    func testDifferentResponseTargetIsRejected() async {
+        StubURLProtocol.requestHandler = { request in
+            let body = #"{"success":true,"translated_text":"Hello","source_language":"vi","target_language":"en"}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        do {
+            let client = TranslationAPIClient(baseURL: baseURL, session: session)
+            _ = try await client.translate(TranslationRequest(text: "Xin chào", targetLanguage: .japanese))
+            XCTFail("Unexpected target should not be displayed")
+        } catch {
+            XCTAssertEqual(error as? TranslationClientError, .invalidResponse)
+        }
+    }
+
+    func testPrivateSessionOnlyUsesExactHTTPSBackend() async throws {
+        let token = "tk_" + String(repeating: "x", count: 43)
+        let saved = MobileSession(baseURL: baseURL, token: token)
+        XCTAssertNil(saved?.authorization(for: URL(string: "https://other.test")!))
+        XCTAssertNil(saved?.authorization(for: URL(string: "https://api.transkeyai.test/other")!))
+        XCTAssertNil(MobileSession(baseURL: URL(string: "http://api.test")!, token: token))
+        XCTAssertNil(MobileSession(baseURL: baseURL, token: "not-a-session"))
+        StubURLProtocol.requestHandler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + token)
+            let body = #"{"success":true,"translated_text":"你好","source_language":"vi","target_language":"zh-CN"}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        let client = TranslationAPIClient(baseURL: baseURL, session: session, mobileSession: saved)
+        _ = try await client.translate(TranslationRequest(text: "Xin chào"))
+    }
+
     private var session: URLSession!
     private let baseURL = URL(string: "https://api.transkeyai.test")!
 

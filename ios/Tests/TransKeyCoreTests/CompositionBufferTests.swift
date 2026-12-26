@@ -2,6 +2,25 @@ import XCTest
 @testable import TransKeyCore
 
 final class CompositionBufferTests: XCTestCase {
+    func testExternalEditsCannotSendOldSourceOrAppendToIt() {
+        var buffer = CompositionBuffer()
+        _ = buffer.insertText("old", telexEnabled: false)
+        XCTAssertEqual(buffer.resolveTextForTranslation(documentContextBeforeInput: "new"), "new")
+        XCTAssertEqual(buffer.resolveTextForTranslation(documentContextBeforeInput: "d"), "d")
+        buffer.reconcile(documentContextBeforeInput: "new")
+        XCTAssertEqual(buffer.resolveTextForTranslation(documentContextBeforeInput: nil), "")
+        _ = buffer.insertText("x", telexEnabled: false)
+        XCTAssertEqual(buffer.fullText, "x")
+    }
+
+    func testAlwaysHiddenContextStillAllowsLocalComposition() {
+        var buffer = CompositionBuffer()
+        _ = buffer.insertText("hello", telexEnabled: false)
+        XCTAssertEqual(buffer.resolveTextForTranslation(documentContextBeforeInput: nil), "hello")
+        buffer.invalidateSynchronization()
+        XCTAssertEqual(buffer.resolveTextForTranslation(documentContextBeforeInput: nil), "")
+    }
+
     func testTypingVietnameseSentenceTracksTextAndDeltas() {
         var buffer = CompositionBuffer()
         var simulatedHostField = ""

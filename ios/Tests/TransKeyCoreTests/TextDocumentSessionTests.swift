@@ -45,6 +45,30 @@ private final class MockTextDocumentProxy: TextDocumentEditingProxy {
 }
 
 final class TextDocumentSessionTests: XCTestCase {
+    func testHostChangeBeforeCallbackCannotApplyOldTelexDeletion() {
+        let proxy = MockTextDocumentProxy()
+        let session = TextDocumentSession()
+        session.insertCharacter("a", telexEnabled: true, proxy: proxy)
+        proxy.beforeCursor = "other"
+        session.insertCharacter("s", telexEnabled: true, proxy: proxy)
+        XCTAssertEqual(proxy.beforeCursor, "others")
+        XCTAssertEqual(proxy.deleteCallCount, 0)
+        XCTAssertEqual(session.currentBufferText, "s")
+    }
+
+    func testLossOfReadableContextDoesNotReusePreviousDocument() {
+        let proxy = MockTextDocumentProxy()
+        let session = TextDocumentSession()
+        session.insertCharacter("abc", telexEnabled: false, proxy: proxy)
+        proxy.beforeCursor = nil
+        XCTAssertEqual(session.resolveTextForTranslation(proxy: proxy), "")
+        session.handleTextDidChange(proxy: proxy)
+        XCTAssertTrue(session.currentBufferText.isEmpty)
+        session.clearTrackedComposition()
+        session.insertCharacter("new", telexEnabled: false, proxy: proxy)
+        XCTAssertEqual(session.resolveTextForTranslation(proxy: proxy), "new")
+    }
+
     // MARK: - Text Insertion Tests
 
     func testInsertAtCursorPreservesSurroundingText() {

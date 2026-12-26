@@ -3,7 +3,7 @@ info:
   title: TransKey AI Backend REST API
   version: 0.3.0
   description: >-
-    Privacy-first Vietnamese-to-Chinese translation REST API for the native iOS
+    Privacy-first Vietnamese translation REST API for the native iOS
     TransKey AI Custom Keyboard Extension.
 
 
@@ -12,7 +12,7 @@ info:
     translation providers behind the `TranslationProvider` abstraction, alongside
     `MockTranslationProvider` for zero-key development/CI and fail-closed
     `UnavailableTranslationProvider`.
-    Includes specialized Vietnamese-to-Chinese conversational & gaming prompt
+    Includes specialized Vietnamese conversational & gaming prompt
     engineering, prompt-injection isolation, bounded retries, normalized errors,
     rate limiting, and privacy-safe structured logging.
 
@@ -29,7 +29,7 @@ tags:
   - name: Health
     description: Service liveness endpoints
   - name: Translation
-    description: One-way Vietnamese-to-Chinese translation
+    description: One-way Vietnamese translation
 paths:
   /health:
     get:
@@ -70,10 +70,9 @@ paths:
   /v1/translate:
     post:
       tags: [Translation]
-      summary: Translate Vietnamese text into Chinese
+      summary: Translate Vietnamese text to one of 12 targets
       description: >-
-        Explicitly translates Vietnamese (`vi`) text into Simplified Chinese (`zh-CN`,
-        default) or Traditional Chinese (`zh-TW`). Rejects unsupported language pairs,
+        Explicitly translates Vietnamese (`vi`) text to the selected target (default zh-CN). Rejects unsupported language pairs,
         unknown fields (including client-supplied provider names), empty text, and
         oversized input without silent truncation.
       security:
@@ -152,7 +151,7 @@ paths:
                     request_id: "550e8400-e29b-41d4-a716-446655440000"
                     error:
                       code: "UNSUPPORTED_LANGUAGE_PAIR"
-                      message: "Only one-way Vietnamese (vi) to Chinese (zh-CN, zh-TW) translation is supported."
+                      message: "Only one-way Vietnamese (vi) to supported target languages (zh-CN, zh-TW, en, ja, ko, th, id, fr, de, es, pt, ru) is supported."
         "401":
           description: Missing or invalid authentication credentials when `AUTH_MODE=bearer`
           content:
@@ -220,10 +219,9 @@ components:
       type: http
       scheme: bearer
       description: >-
-        Required when `AUTH_MODE=bearer`. Uses constant-time comparison against
-        `BACKEND_API_SECRET`. Note: a static secret embedded in a public iOS binary
-        is not confidential; production mobile deployments should adopt Apple App
-        Attest or short-lived session tokens.
+        Required when `AUTH_MODE=bearer`. Accepts the server credential or an
+        unexpired private beta code registered in MOBILE_SESSIONS.
+        Never distribute the server credential to mobile clients.
   schemas:
     HealthResponse:
       type: object

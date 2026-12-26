@@ -56,6 +56,19 @@ const EnvSchema = z.object({
   TRUST_PROXY: BooleanStringSchema,
 
   AUTH_MODE: z.enum(["disabled", "bearer"]).default("disabled"),
+  // Comma-separated SHA-256 digests with UTC expiry in Unix seconds.
+  MOBILE_SESSIONS: z.string().trim().max(8192).default("").transform((raw, ctx) => {
+    if (!raw) return [];
+    const entries = raw.split(",");
+    if (entries.some(entry => !/^[a-f0-9]{64}:[1-9]\d{9}$/.test(entry))) {
+      ctx.addIssue({ code: "custom", message: "Expected digest:expiry entries" });
+      return z.NEVER;
+    }
+    return entries.map(entry => ({
+      digest: Buffer.from(entry.slice(0, 64), "hex"),
+      expiresAt: Number(entry.slice(65)) * 1000,
+    }));
+  }),
   BACKEND_API_SECRET: z.string().optional().default(""),
 });
 

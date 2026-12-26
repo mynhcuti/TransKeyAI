@@ -1,31 +1,35 @@
 # TransKey AI — Native iOS AI Translation Keyboard
 
-**Type Vietnamese. Translate into Chinese. Insert directly into the conversation.**
+**Type Vietnamese. Choose one of 12 translation targets. Insert directly into the conversation.**
 
-TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputViewController`) that lets Vietnamese speakers type Vietnamese naturally (with built-in Telex support), translate directly to Simplified or Traditional Chinese via a privacy-first backend, and insert or replace the translated text directly in any iOS host application that supports third-party keyboards (such as game chat fields and messaging apps).
+TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputViewController`) that lets Vietnamese speakers type Vietnamese naturally (with built-in Telex support), translate to Chinese (Simplified or Traditional), English, Japanese, Korean, Thai, Indonesian, French, German, Spanish, Portuguese or Russian via a privacy-first backend, and insert or replace the translated text directly in any iOS host application that supports third-party keyboards (such as game chat fields and messaging apps).
 
 ---
 
-## Key Features (MVP)
+## Private beta access
+
+For a backend using bearer authentication, follow the [private session setup](docs/API_DOCUMENTATION.md#private-mobile-sessions). The app and keyboard use the same device-local Keychain item. Keep the backend secret and provider keys on the server.
+
+## Key Features
 
 - **Native iOS Custom Keyboard (`TransKeyKeyboard`)**:
   - Built with `UIKit` (`UIInputViewController`, `UITextDocumentProxy`, Auto Layout) for fast startup and low memory footprint inside iOS keyboard extension limits.
   - Built-in **Vietnamese Telex input engine** (diacritics, tone placement, undo-on-double-key, uppercase handling) plus standard QWERTY, numbers, symbols, Shift/Caps Lock, hold-to-repeat Backspace, and Apple-compliant Globe keyboard switching.
   - Works offline for normal Vietnamese typing even without Full Access or network connectivity.
 - **In-Keyboard Translation Workflow (Milestone 3 UI/UX)**:
-  - Smooth switching between **Normal Vietnamese Keyboard Mode** (`44pt` toolbar + 4-row QWERTY) and **Translation Mode** (compact header, multiline Vietnamese input pane, selectable multiline Chinese result pane, contextual actions, and the same shared keyboard rows below).
+  - Smooth switching between **Normal Vietnamese Keyboard Mode** (`44pt` toolbar + 4-row QWERTY) and **Translation Mode** (compact header, multiline Vietnamese input pane, selectable multiline translation result pane, contextual actions, and the same shared keyboard rows below).
   - Adaptive **Portrait** (stacked panes) and **Landscape** (side-by-side compact panes) layout with full Light/Dark theme support.
   - Explicit state machine (`idle`, `editing` with stale-translation invalidation, `translating` with duplicate-request lock, `translated` with Insert deduplication & Replace preconditions, `translationFailed` with Retry, and `unavailable` for unconfigured/offline/Full Access/secure fields).
   - Safe `TextDocumentSession` + `CompositionBuffer` Insert/Replace guarantees (never deletes arbitrary surrounding text or unverified `nil`-context host text) and clearly labeled offline `MockTranslationClient` preview mode.
 - **Native SwiftUI Companion App (`TransKeyAI`)**:
   - Step-by-step onboarding and interactive keyboard activation guide.
-  - Target Chinese variant (`zh-CN` Simplified default, `zh-TW` Traditional), translation tone (`natural`, `casual`, `polite`, `gaming`), Telex toggle, and backend endpoint settings synced via **App Groups**.
+  - Target selection (`zh-CN` Simplified default, `zh-TW` Traditional), translation tone (`natural`, `casual`, `polite`, `gaming`), Telex toggle, and backend endpoint settings synced via **App Groups**.
   - Built-in Translation Sandbox to verify keyboard behavior immediately.
   - Clear Privacy disclosure.
 - **Privacy-First Translation Backend (`backend/` — Milestones 4 & 5)**:
   - Node.js LTS + strict TypeScript + **Fastify 5** REST API (`GET /health`, `GET /v1/health`, `POST /v1/translate`) with OpenAPI 3.1 specification (`backend/docs/openapi.yaml`) and multi-stage non-root `Dockerfile`.
   - Real AI translation adapters for **Google Gemini** (`x-goog-api-key` header) and **OpenAI-compatible Chat Completions** endpoints behind `TranslationProvider`, plus deterministic `MockTranslationProvider` (dev/test only) and fail-closed `UnavailableTranslationProvider` (`503`).
-  - Specialized Vietnamese → Chinese (`zh-CN` / `zh-TW`) conversational & gaming prompt engineering (`natural`, `casual`, `polite`, `gaming`), prompt-injection isolation, safe output normalization, bounded retries, strict Zod validation, configurable auth boundary, fixed-window rate limiting, and privacy-safe structured logging (never logs user text, translations, or API keys).
+  - Multilingual translation with specialized Vietnamese → Chinese (`zh-CN` / `zh-TW`) conversational & gaming prompt engineering (`natural`, `casual`, `polite`, `gaming`), prompt-injection isolation, safe output normalization, bounded retries, strict Zod validation, configurable auth boundary, fixed-window rate limiting, and privacy-safe structured logging (never logs user text, translations, or API keys).
 - **Reproducible Remote macOS Build**:
   - `ios/project.yml` (XcodeGen specification) + `.github/workflows/ios-build.yml` for automated macOS builds, Swift unit tests, and Xcode compilation without requiring a local Mac.
 

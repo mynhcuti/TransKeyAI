@@ -10,11 +10,11 @@ Privacy is a foundational architectural constraint of TransKey AI, not an aftert
    - The keyboard extension never streams, buffers across sessions, or transmits what you type in the background.
    - Network translation requests occur **strictly** when you explicitly press the **Translate** button.
 2. **No Default Storage of User Messages**:
-   - The TransKey AI backend has no database and does not store original Vietnamese text or translated Chinese text.
-   - The iOS app stores only your settings (target Chinese script, tone, Telex toggle, backend URL) in the App Group `UserDefaults` container.
+   - The TransKey AI backend has no database and does not store original Vietnamese text or translated text.
+   - The iOS app stores only your settings (target language, tone, Telex toggle, backend URL) in the App Group `UserDefaults` container.
 3. **No Text Logging on Backend**:
    - Structured backend logs record only non-content operational metadata: `requestId`, `method`, `path`, `statusCode`, `durationMs`, `provider`, `sourceLanguage`, `targetLanguage`, and `textLength`.
-   - Automated tests (`backend/tests/translate.api.test.ts`) explicitly verify that neither original Vietnamese text nor translated Chinese text appears in structured log output.
+   - Automated tests (`backend/tests/integration/translation.integration.test.ts`) explicitly verify that neither original Vietnamese text nor translated text appears in structured log output.
 4. **Secure Password Field Protection**:
    - Whenever iOS reports `textDocumentProxy.isSecureTextEntry == true`, TransKey AI immediately clears and suspends its in-memory composition buffer and disables the Translate action.
 5. **No Embedded AI Credentials**:
@@ -43,3 +43,7 @@ TransKey AI does **not** make exaggerated claims of "100% absolute privacy":
 - **Upstream AI Provider Processing**: When live translation is used, the backend forwards the text you pressed Translate on to your configured AI provider (Google Gemini or an OpenAI-compatible API) over HTTPS. That provider processes the prompt according to its own terms and data retention policy.
 - **Transport Security**: Always deploy the backend behind TLS/HTTPS (e.g., behind Cloudflare, Nginx/Caddy, Fly.io, Railway, or Cloud Run). The iOS Settings screen warns if a non-localhost `http://` URL is entered.
 - **Rate Limiting & Abuse Protection**: The backend ships with per-IP rate limiting, strict payload size caps (`32kb` JSON / `1000` chars text), Zod schema validation, and Helmet security headers. For public production deployment, consider adding user authentication or App Attest and a Redis-backed distributed rate limiter.
+
+## Private beta access
+
+One optional access code and its exact HTTPS server URL are stored in the app group's shared Keychain, accessible while the device is unlocked. The code is sent as a bearer header to that endpoint. It is excluded from preferences and translation logs. Use the advanced server settings to remove it locally. Server access ends at expiry or when the administrator revokes the corresponding digest and reloads the service.

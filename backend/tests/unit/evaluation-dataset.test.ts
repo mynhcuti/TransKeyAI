@@ -1,3 +1,6 @@
+import { SUPPORTED_TARGET_LANGUAGES, SUPPORTED_TONES } from "../../src/modules/translation/translation.schema.js";
+import { multilingualCases, matchesTarget } from "../evaluation/multilingual.js";
+
 import { describe, expect, it } from "vitest";
 import { buildTranslationPrompt } from "../../src/providers/prompt-builder.js";
 import {
@@ -60,4 +63,26 @@ describe("Vietnamese -> Chinese evaluation dataset integrity", () => {
       expect(closingTags).toHaveLength(1);
     }
   });
+});
+
+describe("multilingual translation coverage", () => {
+  for (const target of SUPPORTED_TARGET_LANGUAGES) {
+    it("checks every tone, target and source boundary for " + target, () => {
+      const cases = multilingualCases.filter(c => c.targetLanguage === target);
+      expect(new Set(cases.map(c => c.tone))).toEqual(new Set(SUPPORTED_TONES));
+      expect(new Set(cases.map(c => c.vietnamese)).size).toBeGreaterThanOrEqual(24);
+      for (const c of cases) {
+        const prompt = buildTranslationPrompt({
+          text: c.vietnamese, sourceLanguage: "vi", targetLanguage: target, tone: c.tone,
+        });
+        expect(prompt.systemInstruction).toContain("Output ONLY the translated " + c.languageName + " text");
+        expect(prompt.userMessage.match(/<\/source_text>/g)).toHaveLength(1);
+        expect(matchesTarget(c, c.greeting)).toBe(true);
+        expect(matchesTarget(c, "123 😅")).toBe(false);
+      }
+      const greetingCase = cases.find(c => c.id.endsWith("-hello"));
+      if (!greetingCase) throw new Error("Missing greeting for " + target);
+      expect(matchesTarget(greetingCase, "Xin chào")).toBe(false);
+    });
+  }
 });

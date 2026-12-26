@@ -27,7 +27,7 @@ export interface TranslationEvalCase {
 }
 
 /**
- * 44-case Vietnamese -> Chinese evaluation dataset spanning all 10 required
+ * 46-case Vietnamese -> Chinese evaluation dataset spanning all 10 required
  * real-world chat & gaming categories (including Honor of Kings / Vương Giả Vinh Diệu).
  *
  * Used for:

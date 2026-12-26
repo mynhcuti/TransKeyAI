@@ -12,6 +12,8 @@ This guide covers everything required to deploy the TransKey AI HTTPS staging ba
 | **Fly.io (Docker)** *(Recommended for low-latency Asia staging/prod)* | Native `backend/Dockerfile`, auto-HTTPS, edge regions near Vietnam & Taiwan (`sin` Singapore / `hkg` Hong Kong) | Low-cost pay-as-you-go shared CPU (~$2–$5/mo) | Requires payment card on file; billed by usage; fast wake (~1–3s) vs Render free sleep |
 | **Railway (Docker)** | Native `backend/Dockerfile`, auto-HTTPS, clean env secrets UI | Trial credit then $5/mo Hobby plan | No permanent free tier; simple always-on staging without forced sleep |
 
+**Current private beta** — See [session provisioning](API_DOCUMENTATION.md#private-mobile-sessions) and the current Render blueprint (OpenAI-compatible Groq). The following notes describe the historical Milestone 7 configuration.
+
 **Chosen Staging Option**: **Render (`render.yaml` included in repo root)** for zero-cost initial HTTPS staging using `backend/Dockerfile` in `singapore` region with `NODE_ENV=production`, `TRUST_PROXY=true`, `AUTH_MODE=bearer`, and `TRANSLATION_PROVIDER=gemini` (`gemini-2.5-flash-lite` for fast chat latency). Move to **Fly.io (`sin`/`hkg`)** or a paid always-on instance before evaluating real-time match latency so cold starts do not skew results.
 
 > **Important**: You remain responsible for upstream AI API usage costs (Gemini / OpenAI-compatible). Never commit `.env` or API keys to Git.

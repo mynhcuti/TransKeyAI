@@ -59,7 +59,8 @@ public final class TextDocumentSession {
         if let before = proxy.documentContextBeforeInput {
             hasObservedHostContext = true
             buffer.reconcile(documentContextBeforeInput: before)
-        } else if hasObservedHostContext && !buffer.fullText.isEmpty {
+        } else if hasObservedHostContext {
+            hasObservedHostContext = false
             // Host previously exposed context, then stopped exposing it;
             // we can no longer guarantee the cursor is still at the end of our composition.
             buffer.invalidateSynchronization()
@@ -68,26 +69,27 @@ public final class TextDocumentSession {
         }
     }
 
+    /// Recheck the host before applying a Telex delta that may include deletions.
     public func insertCharacter(_ text: String, telexEnabled: Bool, proxy: TextDocumentEditingProxy) {
-        observeContext(proxy)
+        handleTextDidChange(proxy: proxy)
         let delta = buffer.insertText(text, telexEnabled: telexEnabled)
         apply(delta: delta, to: proxy)
     }
 
     public func insertSpace(proxy: TextDocumentEditingProxy) {
-        observeContext(proxy)
+        handleTextDidChange(proxy: proxy)
         let delta = buffer.insertSpace()
         apply(delta: delta, to: proxy)
     }
 
     public func insertNewline(proxy: TextDocumentEditingProxy) {
-        observeContext(proxy)
+        handleTextDidChange(proxy: proxy)
         let delta = buffer.insertNewline()
         apply(delta: delta, to: proxy)
     }
 
     public func deleteBackward(proxy: TextDocumentEditingProxy) {
-        observeContext(proxy)
+        handleTextDidChange(proxy: proxy)
         let delta = buffer.deleteBackward()
         apply(delta: delta, to: proxy)
     }
@@ -95,11 +97,14 @@ public final class TextDocumentSession {
     /// Clears only TransKey's local active composition buffer without deleting host document text.
     public func clearTrackedComposition() {
         buffer.clear()
+        hasObservedHostContext = false
     }
 
     public func resolveTextForTranslation(proxy: TextDocumentEditingProxy) -> String {
         guard !proxy.isSecureTextEntryEnabled else { return "" }
-        return buffer.resolveTextForTranslation(documentContextBeforeInput: proxy.documentContextBeforeInput)
+        let context = proxy.documentContextBeforeInput
+        if hasObservedHostContext && context == nil { return "" }
+        return buffer.resolveTextForTranslation(documentContextBeforeInput: context)
     }
 
     /// Evaluates whether the active Vietnamese composition can be safely replaced in the host field.
@@ -184,12 +189,6 @@ public final class TextDocumentSession {
         if trimmed.isEmpty { return true }
         guard let last = trimmed.last else { return true }
         return last == "." || last == "?" || last == "!" || last == "\n"
-    }
-
-    private func observeContext(_ proxy: TextDocumentEditingProxy) {
-        if proxy.documentContextBeforeInput != nil {
-            hasObservedHostContext = true
-        }
     }
 
     private func apply(delta: TextDelta, to proxy: TextDocumentEditingProxy) {

@@ -1,8 +1,8 @@
 # TransKey AI — Backend REST API
 
-Privacy-first **Fastify + strict TypeScript + Zod** REST API for the native iOS **TransKey AI** Vietnamese-to-Chinese custom keyboard.
+Privacy-first **Fastify + strict TypeScript + Zod** REST API for the native iOS **TransKey AI** Vietnamese translation keyboard.
 
-> **Milestone 5 Status**: Implements real AI translation adapters (**Google Gemini** official REST API and **OpenAI-compatible** Chat Completions API) behind the `TranslationProvider` abstraction, specialized Vietnamese → Chinese (`zh-CN` / `zh-TW`) conversational & gaming prompt engineering, prompt-injection isolation, safe output normalization, bounded retries with backoff/jitter, normalized error mapping, token-usage-only structured logs, a 44-case evaluation dataset, and an opt-in live test suite — while keeping `MockTranslationProvider` for zero-key development and CI.
+> **Milestone 5 Status**: Implements real AI translation adapters (**Google Gemini** official REST API and **OpenAI-compatible** Chat Completions API) behind the `TranslationProvider` abstraction, specialized Vietnamese → Chinese (`zh-CN` / `zh-TW`) conversational & gaming prompt engineering, prompt-injection isolation, safe output normalization, bounded retries with backoff/jitter, normalized error mapping, token-usage-only structured logs, 334 evaluation cases across 12 targets, and an opt-in live test suite — while keeping `MockTranslationProvider` for zero-key development and CI.
 
 ---
 
@@ -143,7 +143,7 @@ Full OpenAPI 3.1 contract: [docs/openapi.yaml](./docs/openapi.yaml)
 | --- | --- | --- | --- |
 | `GET` | `/health` | Public | Liveness check (`status`, `version`, `translation_available`, `provider_mode`) |
 | `GET` | `/v1/health` | Public | Versioned liveness check |
-| `POST` | `/v1/translate` | Enforced when `AUTH_MODE=bearer` | One-way `vi` → `zh-CN` (default) / `zh-TW` translation |
+| `POST` | `/v1/translate` | Enforced when `AUTH_MODE=bearer` | Vietnamese to 12 targets (default zh-CN) |
 
 ### Staging smoke test
 
@@ -153,3 +153,5 @@ Run `npm run bench:latency -- --smoke` from `backend/`. This sends one fictional
 Vietnamese gaming message and requires a non-empty Traditional Chinese translation
 from a live provider. The command reports status and latency without printing the
 translation or token. Run `npm run bench:latency` for the full sample set.
+
+See [private mobile sessions](../docs/API_DOCUMENTATION.md#private-mobile-sessions) for iOS beta provisioning.

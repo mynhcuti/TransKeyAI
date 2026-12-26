@@ -1,6 +1,6 @@
 {
   "name": "transkey-ai-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Privacy-first Vietnamese-to-Chinese Fastify REST API backend for TransKey AI iOS Keyboard",
   "private": true,
   "type": "module",

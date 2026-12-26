@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfig, resolveActiveProviderTimeoutMs } from "../../src/config/env.js";
 import { TranslationService } from "../../src/modules/translation/translation.service.js";
 import { createTranslationProvider } from "../../src/providers/provider.factory.js";
-import { VI_ZH_EVALUATION_DATASET } from "../evaluation/vi-zh-dataset.js";
+import { multilingualCases, matchesTarget } from "../evaluation/multilingual.js";
+import { VI_ZH_EVALUATION_DATASET, type TranslationEvalCase } from "../evaluation/vi-zh-dataset.js";
 
 const LIVE_ENABLED = process.env.RUN_LIVE_TRANSLATION_TESTS === "true";
 const describeLive = LIVE_ENABLED ? describe : describe.skip;
@@ -35,11 +36,11 @@ describeLive("Opt-in live AI provider evaluation", () => {
     });
   });
 
-  // Run a representative subset across key categories by default; set LIVE_EVAL_ALL=true for all 44 cases.
+  // Run a representative subset across key categories by default; set LIVE_EVAL_ALL=true for the full dataset.
   const runAll = process.env.LIVE_EVAL_ALL === "true";
-  const selectedCases = runAll
-    ? VI_ZH_EVALUATION_DATASET
-    : VI_ZH_EVALUATION_DATASET.filter((c) =>
+  const selectedCases: readonly TranslationEvalCase[] = runAll
+    ? [...VI_ZH_EVALUATION_DATASET, ...multilingualCases]
+    : [...multilingualCases.filter(c => c.id.endsWith("-hello")), ...VI_ZH_EVALUATION_DATASET.filter((c) =>
         [
           "conv-01",
           "short-01",
@@ -51,7 +52,7 @@ describeLive("Opt-in live AI provider evaluation", () => {
           "conv-04",
           "punct-04",
         ].includes(c.id)
-      );
+      )];
 
   for (const evalCase of selectedCases) {
     it(
@@ -72,8 +73,8 @@ describeLive("Opt-in live AI provider evaluation", () => {
         expect(result.response.is_mock).toBe(false);
         expect(output.length).toBeGreaterThan(0);
 
-        // Must contain Chinese characters and no meta prefixes or markdown fences
-        expect(/[\u4e00-\u9fff]/.test(output)).toBe(true);
+        expect(result.response.target_language).toBe(evalCase.targetLanguage);
+        expect(matchesTarget(evalCase, output)).toBe(true);
         expect(output).not.toMatch(/```/);
         expect(output).not.toMatch(/^(translation|bản dịch|here is)/i);
 

@@ -1,20 +1,20 @@
 # AGENTS.md — TransKey AI Engineering Rules & Skill Guide
 
-This file defines project-wide engineering rules and how Antigravity selects and uses the specialized skills in `.agents/skills/` for **TransKey AI** (Native iOS Vietnamese-to-Chinese AI Translation Keyboard).
+This file defines project-wide engineering rules and how Antigravity selects and uses the specialized skills in `.agents/skills/` for **TransKey AI** (Native iOS Vietnamese AI Translation Keyboard).
 
 ---
 
 ## 1. Project Scope & Core Principle
 
-**Type Vietnamese. Translate into Chinese. Insert directly into the conversation.**
+**Type Vietnamese. Translate to a selected target. Insert directly into the conversation.**
 
-- **MVP Direction**: Strictly one-way `vi` → `zh-CN` (Simplified Chinese default) / `zh-TW` (Traditional Chinese optional).
+- **MVP Direction**: One-way from Vietnamese to 12 target variants. Keep the Swift enum, Zod schema and OpenAPI in sync.
 - **Out of Scope for MVP**: Do not add automatic incoming-message translation, OCR, screen recording, floating game overlays, or reverse Chinese-to-Vietnamese translation.
 - **Target Architecture**:
   - `ios/Shared` (`TransKeyCore`): Pure `Foundation` shared models, settings, `VietnameseTelexEngine`, `CompositionBuffer`, and `TranslationAPIClient`.
   - `ios/TransKeyAI`: SwiftUI companion app (iOS 16+).
   - `ios/TransKeyKeyboard`: UIKit Custom Keyboard Extension (`UIInputViewController`).
-  - `backend/`: Node.js + strict TypeScript Express REST API (`POST /v1/translate`, `GET /health`).
+  - `backend/`: Node.js + strict TypeScript Fastify REST API (`POST /v1/translate`, `GET /health`).
 
 ---
 
@@ -36,10 +36,10 @@ Project skills live in `.agents/skills/<skill-name>/SKILL.md` and are discovered
 | Main App views, navigation, `SettingsViewModel`, onboarding, sandbox (`ios/TransKeyAI`) | `swiftui-development` | `.agents/skills/swiftui-development/SKILL.md` |
 | Keyboard UI, Telex typing, `UITextDocumentProxy`, `CompositionBuffer`, Globe, Full Access | `ios-keyboard-extension` | `.agents/skills/ios-keyboard-extension/SKILL.md` |
 | `URLSession`, `async/await`, timeouts, cancellation, error mapping, reachability | `ios-networking` | `.agents/skills/ios-networking/SKILL.md` |
-| Express API, Zod validation, rate limiting, env config, structured logging (`backend/`) | `backend-typescript` | `.agents/skills/backend-typescript/SKILL.md` |
+| Fastify API, Zod validation, rate limiting, env config, structured logging (`backend/`) | `backend-typescript` | `.agents/skills/backend-typescript/SKILL.md` |
 | VI → ZH prompts, `zh-CN`/`zh-TW`, gaming terms, tone tuning, AI provider adapters | `translation-engineering` | `.agents/skills/translation-engineering/SKILL.md` |
 | Privacy audit, secret isolation, Full Access scope, secure fields, logging hygiene | `security-privacy-review` | `.agents/skills/security-privacy-review/SKILL.md` |
-| Vitest/Supertest, Swift XCTest, regressions, validation scripts, device test matrix | `ios-testing` | `.agents/skills/ios-testing/SKILL.md` |
+| Vitest/Fastify inject, Swift XCTest, regressions, validation scripts, device test matrix | `ios-testing` | `.agents/skills/ios-testing/SKILL.md` |
 | Minimalist iOS design, keyboard ergonomics, translation panel UX, Light/Dark, a11y | `ui-ux-design` | `.agents/skills/ui-ux-design/SKILL.md` |
 | GitHub Actions macOS CI, XcodeGen, signing, provisioning, IPA packaging, releases | `release-engineering` | `.agents/skills/release-engineering/SKILL.md` |
 

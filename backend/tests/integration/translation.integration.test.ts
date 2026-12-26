@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
 import { loadConfig } from "../../src/config/env.js";
@@ -354,5 +355,36 @@ describe("POST /v1/translate integration", () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe("private mobile sessions", () => {
+  it("accepts only provisioned, unexpired device tokens and never logs them", async () => {
+    const token = "tk_" + randomBytes(32).toString("base64url");
+    const digest = createHash("sha256").update(token).digest("hex");
+    for (const seconds of [300, -5]) {
+      const logs: StructuredLogRecord[] = [];
+      const app = buildApp({
+        config: makeConfig({
+          AUTH_MODE: "bearer", BACKEND_API_SECRET: TEST_SECRET,
+          MOBILE_SESSIONS: digest + ":" + (Math.floor(Date.now() / 1000) + seconds),
+        }),
+        logWriter: record => logs.push(record),
+      });
+      try {
+        const res = await app.inject({
+          method: "POST", url: "/v1/translate", payload: { text: "Xin chào" },
+          headers: { authorization: "Bearer " + token },
+        });
+        expect(res.statusCode).toBe(seconds > 0 ? 200 : 401);
+        expect(JSON.stringify(logs)).not.toContain(token);
+      } finally {
+        await app.close();
+      }
+    }
+  });
+
+  it("rejects malformed session entries", () => {
+    expect(() => makeConfig({ MOBILE_SESSIONS: "broken" })).toThrow(/MOBILE_SESSIONS/);
   });
 });
