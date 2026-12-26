@@ -215,8 +215,34 @@ jobs:
           test -d "$APP_PATH"
           test -d "$APP_PATH/PlugIns/TransKeyKeyboard.appex"
 
+          rm -rf build/Payload
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
+
+          PAYLOAD_APP="build/Payload/TransKey AI.app"
+          PAYLOAD_EXT="$PAYLOAD_APP/PlugIns/TransKeyKeyboard.appex"
+
+          cat > build/adhoc-entitlements.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.application-groups</key>
+            <array>
+              <string>${GROUP_ID}</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint build/adhoc-entitlements.plist
+
+          # Ad-hoc embed App Group entitlements so TrollStore, ESign, Feather, AltStore, and SideStore
+          # can detect and preserve/remap com.apple.security.application-groups on both targets.
+          codesign --force --sign - --entitlements build/adhoc-entitlements.plist "$PAYLOAD_EXT"
+          codesign --force --sign - --entitlements build/adhoc-entitlements.plist "$PAYLOAD_APP"
+          codesign -d --entitlements :- "$PAYLOAD_EXT" 2>/dev/null | grep -q "$GROUP_ID"
+          codesign -d --entitlements :- "$PAYLOAD_APP" 2>/dev/null | grep -q "$GROUP_ID"
+
           (cd build && zip -qr TransKeyAI-unsigned.ipa Payload)
 
       - name: Upload Unsigned IPA Artifact

@@ -21,14 +21,9 @@ struct PrivacyView: View {
                         detail: "Khi iOS báo trường nhập là mật khẩu (Secure Text Entry), TransKey AI tự dừng bộ đệm, ẩn câu chat nhanh và vô hiệu hóa nút Dịch."
                     )
                     privacyRow(
-                        icon: "key",
-                        title: "Phiên dịch tự gia hạn",
-                        detail: "Ứng dụng và bàn phím dùng chung phiên trong Keychain trên máy này. Khi ghép nối hoặc gia hạn, thiết bị gửi mã, khóa công khai và chữ ký tới máy chủ HTTPS đã chọn. Khóa riêng và nội dung đang gõ không đi kèm yêu cầu gia hạn. Xóa phiên trong Cài đặt → Cấu hình máy chủ."
-                    )
-                    privacyRow(
                         icon: "key.slash",
                         title: "API key chỉ nằm phía máy chủ",
-                        detail: "Khóa API của nhà cung cấp AI chỉ đặt ở biến môi trường server, không bao giờ nhúng trong file cài đặt iOS."
+                        detail: "Khóa API của nhà cung cấp AI chỉ đặt ở biến môi trường server, không bao giờ nhúng trong file cài đặt iOS và người dùng không cần nhập key."
                     )
                 }
 

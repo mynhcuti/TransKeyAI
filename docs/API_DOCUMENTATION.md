@@ -157,7 +157,7 @@ All error responses across all endpoints share one consistent envelope:
 | `RATE_LIMIT_MAX` | Max requests per window per client | `60` |
 | `RATE_LIMIT_WINDOW_MS` | Fixed rate-limit window (ms) | `60000` |
 | `TRUST_PROXY` | `"true"` only behind a trusted reverse proxy | `"false"` |
-| `AUTH_MODE` | `disabled` (dev/test only; rejected in prod) or `bearer` | `disabled` |
+| `AUTH_MODE` | `disabled` (dev/test only; rejected in prod), `public` (keyless rate-limited mode), or `bearer` | `disabled` |
 | `BACKEND_API_SECRET` | Required (`>= 32` chars) when `AUTH_MODE=bearer` | `""` |
 
 ## Private mobile sessions

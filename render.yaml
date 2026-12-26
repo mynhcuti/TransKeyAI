@@ -40,12 +40,10 @@ services:
       - key: MAX_BODY_BYTES
         value: "32768"
       - key: RATE_LIMIT_MAX
-        value: "60"
+        value: "30"
       - key: RATE_LIMIT_WINDOW_MS
         value: "60000"
       - key: PROVIDER_MAX_RETRIES
         value: "2"
       - key: AUTH_MODE
-        value: bearer
-      - key: BACKEND_API_SECRET
-        sync: false
+        value: public

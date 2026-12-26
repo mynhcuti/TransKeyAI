@@ -148,6 +148,6 @@ final class SettingsViewModel: ObservableObject {
         guard settings.isConfiguredBackendEndpoint, let url = settings.normalizedBackendURL else {
             return nil
         }
-        return RenewingTranslationClient(baseURL: url)
+        return TranslationAPIClient(baseURL: url)
     }
 }

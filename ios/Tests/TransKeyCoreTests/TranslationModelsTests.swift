@@ -125,6 +125,74 @@ final class TranslationModelsTests: XCTestCase {
         XCTAssertEqual(AppGroupConfig.resolveDefaultEnvironment(infoValue: nil), .production)
     }
 
+    func testEmbeddedProvisioningEntitlementsParsingAndDynamicGroupResolution() throws {
+        let plistXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Entitlements</key>
+            <dict>
+                <key>application-identifier</key>
+                <string>ABCDE12345.*</string>
+                <key>com.apple.developer.team-identifier</key>
+                <string>ABCDE12345</string>
+                <key>keychain-access-groups</key>
+                <array>
+                    <string>ABCDE12345.*</string>
+                </array>
+                <key>com.apple.security.application-groups</key>
+                <array>
+                    <string>group.com.certowner.transkey</string>
+                </array>
+            </dict>
+        </dict>
+        </plist>
+        """
+        var cmsBlob = Data([0x30, 0x82, 0xFF, 0x00, 0x01])
+        cmsBlob.append(Data(plistXML.utf8))
+        cmsBlob.append(Data([0x00, 0xFE, 0xED]))
+
+        let parsed = try XCTUnwrap(EmbeddedProvisioningEntitlements.parse(data: cmsBlob))
+        XCTAssertEqual(parsed.teamIdentifier, "ABCDE12345")
+        XCTAssertEqual(parsed.applicationGroups, ["group.com.certowner.transkey"])
+        XCTAssertEqual(parsed.keychainAccessGroups, ["ABCDE12345.*"])
+
+        // Remapped App Group (e.g. ESign / Feather / AltStore / SideStore) overrides stale Info.plist value
+        let remapped = AppGroupConfig.resolveSuiteNameWithAccessibility(
+            configuredInfoValue: "group.com.transkeyai.shared",
+            altAppGroups: ["group.com.altstore.transkey"],
+            provisioningEntitlements: parsed,
+            hasContainer: { $0 == "group.com.certowner.transkey" }
+        )
+        XCTAssertEqual(remapped.suiteName, "group.com.certowner.transkey")
+        XCTAssertTrue(remapped.isAccessible)
+
+        // Wildcard paid cert without App Groups still resolves shared Keychain Access Group from Team ID
+        let wildcardOnly = EmbeddedProvisioningEntitlements(
+            applicationGroups: [],
+            keychainAccessGroups: ["ABCDE12345.*"],
+            teamIdentifier: "ABCDE12345"
+        )
+        let wildcardResolution = AppGroupConfig.resolveSuiteNameWithAccessibility(
+            configuredInfoValue: "group.com.transkeyai.shared",
+            provisioningEntitlements: wildcardOnly,
+            hasContainer: { _ in false }
+        )
+        XCTAssertEqual(wildcardResolution.suiteName, "group.com.transkeyai.shared")
+        XCTAssertFalse(wildcardResolution.isAccessible)
+
+        let keychainCandidates = AppGroupConfig.resolveKeychainAccessGroupCandidates(
+            configuredInfoValue: "group.com.transkeyai.shared",
+            provisioningEntitlements: wildcardOnly,
+            hasContainer: { _ in false }
+        )
+        XCTAssertEqual(
+            keychainCandidates,
+            ["ABCDE12345.com.transkeyai.shared", "ABCDE12345.*", "group.com.transkeyai.shared"]
+        )
+    }
+
     func testTranslationStatePreservesOriginalTextAcrossAllStates() {
         let idle = TranslationState.idle
         XCTAssertFalse(idle.isPanelVisible)

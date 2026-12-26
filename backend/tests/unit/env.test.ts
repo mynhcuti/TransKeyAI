@@ -43,6 +43,18 @@ describe("loadConfig (environment validation)", () => {
     ).toThrow(/AUTH_MODE=disabled is disallowed/);
   });
 
+  it("allows explicit public rate-limited auth in production without BACKEND_API_SECRET", () => {
+    const prodPublic = loadConfig({
+      NODE_ENV: "production",
+      TRANSLATION_PROVIDER: "none",
+      AUTH_MODE: "public",
+      TRUST_PROXY: "true",
+    });
+    expect(prodPublic.NODE_ENV).toBe("production");
+    expect(prodPublic.AUTH_MODE).toBe("public");
+    expect(prodPublic.BACKEND_API_SECRET).toBe("");
+  });
+
   it("rejects short or missing BACKEND_API_SECRET when AUTH_MODE=bearer", () => {
     expect(() =>
       loadConfig({

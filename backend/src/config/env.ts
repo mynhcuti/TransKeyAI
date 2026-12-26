@@ -55,7 +55,7 @@ const EnvSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
   TRUST_PROXY: BooleanStringSchema,
 
-  AUTH_MODE: z.enum(["disabled", "bearer"]).default("disabled"),
+  AUTH_MODE: z.enum(["disabled", "public", "bearer"]).default("disabled"),
   // Comma-separated SHA-256 digests with UTC expiry in Unix seconds.
   MOBILE_SESSIONS: z.string().trim().max(8192).default("").transform((raw, ctx) => {
     if (!raw) return [];
@@ -109,10 +109,10 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
     );
   }
 
-  // Production safety: require explicit authentication in production.
+  // Production safety: require explicit auth mode choice in production (public rate-limited or bearer).
   if (config.NODE_ENV === "production" && config.AUTH_MODE === "disabled") {
     throw new Error(
-      "Invalid environment configuration: AUTH_MODE=disabled is disallowed when NODE_ENV=production. Configure AUTH_MODE=bearer with a strong BACKEND_API_SECRET."
+      "Invalid environment configuration: AUTH_MODE=disabled is disallowed when NODE_ENV=production. Configure AUTH_MODE=public (rate-limited keyless) or AUTH_MODE=bearer with a strong BACKEND_API_SECRET."
     );
   }
 

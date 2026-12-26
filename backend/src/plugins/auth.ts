@@ -6,7 +6,7 @@ import type { AppConfig } from "../config/env.js";
 import { AppError } from "../utils/errors.js";
 
 export type AuthOutcome =
-  | { authenticated: true; mode: "disabled" | "bearer" }
+  | { authenticated: true; mode: "disabled" | "public" | "bearer" }
   | { authenticated: false; code: "AUTHENTICATION_REQUIRED" | "INVALID_AUTHENTICATION"; message: string };
 
 /**
@@ -24,6 +24,18 @@ export class DisabledAuthenticator implements RequestAuthenticator {
 
   public authenticate(_headers: IncomingHttpHeaders): AuthOutcome {
     return { authenticated: true, mode: "disabled" };
+  }
+}
+
+/**
+ * Explicit opt-in keyless mode for direct mobile clients without pairing codes.
+ * Protected by per-IP rate limiting, strict payload size/length bounds, and server-side API keys.
+ */
+export class PublicAuthenticator implements RequestAuthenticator {
+  public readonly mode = "public";
+
+  public authenticate(_headers: IncomingHttpHeaders): AuthOutcome {
+    return { authenticated: true, mode: "public" };
   }
 }
 
@@ -87,6 +99,8 @@ export function createAuthenticator(config: AppConfig): RequestAuthenticator {
   switch (config.AUTH_MODE) {
     case "disabled":
       return new DisabledAuthenticator();
+    case "public":
+      return new PublicAuthenticator();
     case "bearer":
       return new BearerTokenAuthenticator(config.BACKEND_API_SECRET, config.MOBILE_SESSIONS);
   }

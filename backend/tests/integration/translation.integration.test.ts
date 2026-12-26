@@ -387,4 +387,30 @@ describe("private mobile sessions", () => {
   it("rejects malformed session entries", () => {
     expect(() => makeConfig({ MOBILE_SESSIONS: "broken" })).toThrow(/MOBILE_SESSIONS/);
   });
+
+  it("allows keyless translation with rate limiting when AUTH_MODE=public", async () => {
+    const app = buildApp({
+      config: makeConfig({ AUTH_MODE: "public", RATE_LIMIT_MAX: "1", RATE_LIMIT_WINDOW_MS: "60000" }),
+      logWriter: () => {},
+    });
+    try {
+      const ok = await app.inject({
+        method: "POST",
+        url: "/v1/translate",
+        payload: { text: "Xin chào" },
+      });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json().success).toBe(true);
+
+      const limited = await app.inject({
+        method: "POST",
+        url: "/v1/translate",
+        payload: { text: "Xin chào" },
+      });
+      expect(limited.statusCode).toBe(429);
+      expect(limited.json().error.code).toBe("RATE_LIMIT_EXCEEDED");
+    } finally {
+      await app.close();
+    }
+  });
 });

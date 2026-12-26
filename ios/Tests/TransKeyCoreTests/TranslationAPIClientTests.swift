@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import Security
 #if SWIFT_PACKAGE
 @testable import DeviceSession
 #endif
@@ -40,6 +41,65 @@ private final class TestSessionStore: SessionStore, @unchecked Sendable {
         value = updated
         replacements += 1
         return true
+    }
+}
+
+private final class MockKeychainBackend: KeychainBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    var entitledGroups: Set<String>
+    var allowDefaultGroup: Bool = true
+    var storage: [String: Data] = [:]
+
+    init(entitledGroups: Set<String>) {
+        self.entitledGroups = entitledGroups
+    }
+
+    private func storageKey(for accessGroup: String?) -> String {
+        accessGroup ?? "__default__"
+    }
+
+    private func isEntitled(_ accessGroup: String?) -> Bool {
+        if let group = accessGroup {
+            return entitledGroups.contains(group)
+        }
+        return allowDefaultGroup
+    }
+
+    func copyMatching(accessGroup: String?) -> (status: OSStatus, data: Data?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isEntitled(accessGroup) else { return (errSecMissingEntitlement, nil) }
+        guard let data = storage[storageKey(for: accessGroup)] else { return (errSecItemNotFound, nil) }
+        return (errSecSuccess, data)
+    }
+
+    func update(accessGroup: String?, data: Data, setAccessible: Bool) -> OSStatus {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isEntitled(accessGroup) else { return errSecMissingEntitlement }
+        let key = storageKey(for: accessGroup)
+        guard storage[key] != nil else { return errSecItemNotFound }
+        storage[key] = data
+        return errSecSuccess
+    }
+
+    func add(accessGroup: String?, data: Data) -> OSStatus {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isEntitled(accessGroup) else { return errSecMissingEntitlement }
+        let key = storageKey(for: accessGroup)
+        guard storage[key] == nil else { return errSecDuplicateItem }
+        storage[key] = data
+        return errSecSuccess
+    }
+
+    func delete(accessGroup: String?) -> OSStatus {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isEntitled(accessGroup) else { return errSecMissingEntitlement }
+        let key = storageKey(for: accessGroup)
+        guard storage.removeValue(forKey: key) != nil else { return errSecItemNotFound }
+        return errSecSuccess
     }
 }
 
@@ -144,6 +204,76 @@ final class TranslationAPIClientTests: XCTestCase {
         } catch {
             XCTAssertNil(store.value)
         }
+    }
+
+    func testSessionKeychainFallsThroughUnentitledAppGroupToSharedKeychainGroup() throws {
+        let backend = MockKeychainBackend(entitledGroups: ["ABCDE12345.com.transkeyai.shared"])
+        let keychain = SessionKeychain(
+            backend: backend,
+            candidateAccessGroups: ["group.com.transkeyai.shared", "ABCDE12345.com.transkeyai.shared"]
+        )
+        let first = try XCTUnwrap(
+            MobileSession(
+                baseURL: baseURL,
+                access: "a1.first",
+                refresh: "r1.first",
+                key: Data(repeating: 1, count: 32),
+                renewAfter: Date().addingTimeInterval(3600)
+            )
+        )
+        let second = try XCTUnwrap(
+            MobileSession(
+                baseURL: baseURL,
+                access: "a1.second",
+                refresh: "r1.second",
+                key: Data(repeating: 1, count: 32),
+                renewAfter: Date().addingTimeInterval(7200)
+            )
+        )
+
+        XCTAssertEqual(
+            keychain.saveWithResult(first),
+            .saved(accessGroup: "ABCDE12345.com.transkeyai.shared", isSharedWithKeyboard: true)
+        )
+        let loaded = try XCTUnwrap(keychain.loadEntry())
+        XCTAssertEqual(loaded.session, first)
+        XCTAssertEqual(loaded.accessGroup, "ABCDE12345.com.transkeyai.shared")
+        XCTAssertTrue(loaded.isSharedWithKeyboard)
+
+        XCTAssertTrue(keychain.replace(first, with: second))
+        XCTAssertEqual(keychain.load(), second)
+
+        XCTAssertTrue(keychain.remove())
+        XCTAssertNil(keychain.load())
+        XCTAssertFalse(keychain.replace(second, with: first))
+    }
+
+    func testSessionKeychainFallsBackToPrivateKeychainWhenNoSharedGroupIsEntitled() throws {
+        let backend = MockKeychainBackend(entitledGroups: [])
+        let keychain = SessionKeychain(
+            backend: backend,
+            candidateAccessGroups: ["group.com.transkeyai.shared"]
+        )
+        let session = try XCTUnwrap(
+            MobileSession(
+                baseURL: baseURL,
+                access: "a1.private",
+                refresh: "r1.private",
+                key: Data(repeating: 2, count: 32),
+                renewAfter: Date().addingTimeInterval(3600)
+            )
+        )
+
+        XCTAssertEqual(
+            keychain.saveWithResult(session),
+            .saved(accessGroup: nil, isSharedWithKeyboard: false)
+        )
+        let loaded = try XCTUnwrap(keychain.loadEntry())
+        XCTAssertEqual(loaded.session, session)
+        XCTAssertNil(loaded.accessGroup)
+        XCTAssertFalse(loaded.isSharedWithKeyboard)
+        XCTAssertTrue(keychain.remove())
+        XCTAssertNil(keychain.load())
     }
 
     func testDifferentResponseTargetIsRejected() async {
