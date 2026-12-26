@@ -8,7 +8,7 @@ TransKey AI is a native iOS application and Custom Keyboard Extension (`UIInputV
 
 ## Private beta access
 
-For a backend using bearer authentication, follow the [private session setup](docs/API_DOCUMENTATION.md#private-mobile-sessions). The app and keyboard use the same device-local Keychain item. Keep the backend secret and provider keys on the server.
+For a backend using bearer authentication, follow the [private session setup](docs/API_DOCUMENTATION.md#private-mobile-sessions). In v0.3.1 the app and keyboard share a device-local Keychain record. Pair with a renewable code once or migrate a valid v0.3.0 code on first live use. Access lasts 24 hours and renews on demand with a device signature. Re-pair after 90 days without renewal. Keep the backend secret and provider keys on the server.
 
 ## Key Features
 

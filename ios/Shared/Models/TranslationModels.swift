@@ -120,7 +120,7 @@ public enum TranslationClientError: Error, Equatable, LocalizedError, Sendable {
             return "Too many requests. Please wait a moment and retry."
         case .serverError(let statusCode, let message):
             if statusCode == 401 {
-                return "Mã truy cập thiếu, sai hoặc hết hạn. Vào Cài đặt → Cấu hình máy chủ để cập nhật mã."
+                return "Không xác thực được phiên. Kiểm tra ngày giờ và ghép nối lại ở Cài đặt → Cấu hình máy chủ nếu cần."
             }
             return message.isEmpty ? "Translation service returned an error." : message
         case .invalidResponse:

@@ -70,6 +70,32 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
         )
         urlRequest.httpBody = try encoder.encode(sanitizedRequest)
 
+        let data = try await execute(urlRequest)
+        guard let decoded = try? decoder.decode(TranslationResponse.self, from: data),
+              decoded.success, decoded.targetLanguage == request.targetLanguage,
+              !decoded.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw TranslationClientError.invalidResponse
+        }
+
+        return decoded
+    }
+
+    /// The renewal request never includes the user's text.
+    public func exchange(credential: String, publicKey: String, stamp: String, signature: String) async throws -> Data {
+        guard baseURL.scheme?.lowercased() == "https" else { throw TranslationClientError.invalidEndpointURL }
+        let url = baseURL.appendingPathComponent("v1/session/refresh")
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer " + credential, forHTTPHeaderField: "Authorization")
+        request.setValue(publicKey, forHTTPHeaderField: "X-Device-Key")
+        request.setValue(stamp, forHTTPHeaderField: "X-Device-Stamp")
+        request.setValue(signature, forHTTPHeaderField: "X-Device-Signature")
+        return try await execute(request)
+    }
+
+    private func execute(_ urlRequest: URLRequest) async throws -> Data {
+        guard !Task.isCancelled else { throw TranslationClientError.cancelled }
         let data: Data
         let response: URLResponse
         do {
@@ -111,13 +137,7 @@ public final class TranslationAPIClient: TranslationClientProtocol, @unchecked S
             )
         }
 
-        guard let decoded = try? decoder.decode(TranslationResponse.self, from: data),
-              decoded.success, decoded.targetLanguage == request.targetLanguage,
-              !decoded.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw TranslationClientError.invalidResponse
-        }
-
-        return decoded
+        return data
     }
 
     private func mapURLError(_ error: URLError) -> TranslationClientError {

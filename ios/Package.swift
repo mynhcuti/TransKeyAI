@@ -18,9 +18,14 @@ let package = Package(
             name: "TransKeyCore",
             path: "Shared"
         ),
+        .target(
+            name: "DeviceSession",
+            dependencies: ["TransKeyCore"],
+            path: "DeviceSession"
+        ),
         .testTarget(
             name: "TransKeyCoreTests",
-            dependencies: ["TransKeyCore"],
+            dependencies: ["TransKeyCore", "DeviceSession"],
             path: "Tests/TransKeyCoreTests"
         ),
     ]

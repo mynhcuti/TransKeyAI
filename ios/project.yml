@@ -11,8 +11,8 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.3.1"
+    CURRENT_PROJECT_VERSION: "4"
     APP_BUNDLE_IDENTIFIER: com.transkeyai.app
     APP_GROUP_IDENTIFIER: group.com.transkeyai.shared
     TRANSKEY_STAGING_BACKEND_URL: https://transkey-ai-backend.onrender.com
@@ -104,6 +104,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests/TransKeyCoreTests
+      - path: DeviceSession
     dependencies:
       - target: TransKeyCore
     settings:

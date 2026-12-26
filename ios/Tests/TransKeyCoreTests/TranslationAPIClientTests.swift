@@ -1,4 +1,8 @@
 import XCTest
+import CryptoKit
+#if SWIFT_PACKAGE
+@testable import DeviceSession
+#endif
 @testable import TransKeyCore
 
 private final class StubURLProtocol: URLProtocol {
@@ -25,7 +29,123 @@ private final class StubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class TestSessionStore: SessionStore, @unchecked Sendable {
+    var value: MobileSession?
+    var replacements = 0
+
+    func load() -> MobileSession? { value }
+
+    func replace(_ old: MobileSession, with updated: MobileSession) -> Bool {
+        guard value == old else { return false }
+        value = updated
+        replacements += 1
+        return true
+    }
+}
+
 final class TranslationAPIClientTests: XCTestCase {
+    private func renewableClient(_ store: TestSessionStore) -> RenewingTranslationClient {
+        RenewingTranslationClient(baseURL: baseURL, session: session, store: store)
+    }
+
+    private func legacy(_ store: TestSessionStore) throws {
+        let code = "tk_" + String(repeating: "x", count: 43)
+        let json = #"{"endpoint":"https://api.transkeyai.test","token":"\#(code)"}"#
+        store.value = try JSONDecoder().decode(MobileSession.self, from: Data(json.utf8))
+    }
+
+    func testMigrationSignsProofCachesAccessAndRenewsWithoutSendingSource() async throws {
+        let store = TestSessionStore()
+        try legacy(store)
+        var calls: [String] = []
+        var renewals = 0
+        var key: String?
+        var refuseOnce = false
+        StubURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            calls.append(url.path)
+            let header = try XCTUnwrap(request.value(forHTTPHeaderField: "Authorization"))
+            let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            if url.path == "/v1/session/refresh" {
+                XCTAssertNil(request.httpBody)
+                XCTAssertNil(request.httpBodyStream)
+                let pub = try XCTUnwrap(request.value(forHTTPHeaderField: "X-Device-Key"))
+                if let previous = key { XCTAssertEqual(pub, previous) }
+                key = pub
+                let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: XCTUnwrap(Data(base64Encoded: pub)))
+                let stamp = try XCTUnwrap(request.value(forHTTPHeaderField: "X-Device-Stamp"))
+                let sig = try XCTUnwrap(request.value(forHTTPHeaderField: "X-Device-Signature"))
+                let input = "TransKeyAI.refresh.v1\n" + stamp + "\n" + String(header.dropFirst(7))
+                XCTAssertTrue(publicKey.isValidSignature(try XCTUnwrap(Data(base64Encoded: sig)), for: Data(input.utf8)))
+                XCTAssertTrue(header.hasPrefix(renewals == 0 ? "Bearer tk_" : "Bearer r1."))
+                renewals += 1
+                let result = #"{"access_token":"a1.access\#(renewals)","refresh_token":"r1.refresh\#(renewals)","expires_in":86400,"refresh_expires_in":7776000}"#
+                return (ok, Data(result.utf8))
+            }
+            XCTAssertEqual(header, "Bearer a1.access\(renewals)")
+            if refuseOnce {
+                refuseOnce = false
+                return (HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!, Data())
+            }
+            return (ok, Data(#"{"success":true,"translated_text":"你好","source_language":"vi","target_language":"zh-CN"}"#.utf8))
+        }
+        let input = TranslationRequest(text: "Xin chào")
+        _ = try await renewableClient(store).translate(input)
+        _ = try await renewableClient(store).translate(input)
+        XCTAssertEqual(calls, ["/v1/session/refresh", "/v1/translate", "/v1/translate"])
+        let saved = try XCTUnwrap(store.value)
+        store.value = try JSONDecoder().decode(MobileSession.self, from: JSONEncoder().encode(saved))
+        refuseOnce = true
+        _ = try await renewableClient(store).translate(input)
+        XCTAssertEqual(Array(calls.suffix(3)), ["/v1/translate", "/v1/session/refresh", "/v1/translate"])
+        let future = Date().addingTimeInterval(86401)
+        let later = RenewingTranslationClient(baseURL: baseURL, session: session, store: store, now: { future })
+        _ = try await later.translate(input)
+        XCTAssertEqual(Array(calls.suffix(2)), ["/v1/session/refresh", "/v1/translate"])
+        XCTAssertEqual(store.replacements, 3)
+    }
+
+    func testFailedRenewalPreservesKeychainAndNeverSendsText() async throws {
+        let store = TestSessionStore()
+        try legacy(store)
+        let original = store.value
+        for status in [0, 401, 503, 200] {
+            var attempts = 0
+            StubURLProtocol.requestHandler = { request in
+                attempts += 1
+                XCTAssertEqual(request.url?.path, "/v1/session/refresh")
+                if status == 0 { throw URLError(.notConnectedToInternet) }
+                return (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data())
+            }
+            do {
+                _ = try await renewableClient(store).translate(TranslationRequest(text: "hello"))
+                XCTFail("Expected renewal failure")
+            } catch {
+                if status == 0 { XCTAssertEqual(error as? TranslationClientError, .offline) }
+            }
+            XCTAssertEqual(attempts, 1)
+            XCTAssertEqual(store.value, original)
+            XCTAssertEqual(store.replacements, 0)
+        }
+    }
+
+    func testRemovedSessionCannotBeRestoredByLateRefresh() async throws {
+        let store = TestSessionStore()
+        try legacy(store)
+        StubURLProtocol.requestHandler = { request in
+            XCTAssertEqual(request.url?.path, "/v1/session/refresh")
+            store.value = nil
+            let body = #"{"access_token":"a1.new","refresh_token":"r1.new","expires_in":86400,"refresh_expires_in":7776000}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        do {
+            _ = try await renewableClient(store).translate(TranslationRequest(text: "Xin chào"))
+            XCTFail("A removed session cannot be revived")
+        } catch {
+            XCTAssertNil(store.value)
+        }
+    }
+
     func testDifferentResponseTargetIsRejected() async {
         StubURLProtocol.requestHandler = { request in
             let body = #"{"success":true,"translated_text":"Hello","source_language":"vi","target_language":"en"}"#

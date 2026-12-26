@@ -60,3 +60,9 @@ Pending physical iPhone verification with the new build. Use fictional messages 
 - In the sandbox, start a slow translation, tap Xóa and enter another phrase. The old response must never repopulate the view. Repeat while switching target and tone.
 - Change fields, move the cursor and edit outside the keyboard during translation. Verify that the old result cannot be inserted and that the first tap previews host text before sending.
 - Try a long sentence in a host that truncates context. Verify the visible source before translating and ensure Replace cannot remove an unverified prefix. Try a host that never supplies readable context separately.
+
+## v0.3.1 renewal checks (pending physical device)
+
+- Sign both targets with matching App Groups. Pair a renewable code in Settings, then translate in the keyboard with Full Access. Check that the same session survives app restart.
+- Upgrade in place from v0.3.0 before the code expires. Perform a live connection test to migrate, then verify keyboard use after 24 hours without code re-entry.
+- Turn off networking before renewal. Confirm typing still works and retry succeeds after reconnecting. Removing the session must not let a delayed response recreate it.

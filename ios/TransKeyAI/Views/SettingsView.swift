@@ -143,38 +143,72 @@ private struct PrivateSessionSettings: View {
     let settings: TransKeySettings
     @State private var code = ""
     @State private var feedback = ""
+    @State private var pairing: Task<Void, Never>?
+    @State private var paired = false
+
+    private func pair() {
+        guard settings.isConfiguredBackendEndpoint,
+              let url = settings.normalizedBackendURL,
+              let record = MobileSession(baseURL: url, token: code.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            feedback = "Hãy kiểm tra địa chỉ HTTPS và mã ghép nối bắt đầu bằng tk_."
+            return
+        }
+        feedback = ""
+        pairing = Task { @MainActor in
+            defer { pairing = nil }
+            do {
+                let session = try await RenewingTranslationClient(baseURL: url).exchange(record)
+                guard !Task.isCancelled else { return }
+                if SessionKeychain.save(session) {
+                    code = ""
+                    paired = true
+                    feedback = "Đã ghép nối. Bạn có thể kiểm tra kết nối dịch."
+                } else {
+                    feedback = "Không lưu được phiên. Kiểm tra quyền App Group của bản cài."
+                }
+            } catch {
+                if !Task.isCancelled { feedback = error.localizedDescription }
+            }
+        }
+    }
 
     var body: some View {
         Group {
-            SecureField("Mã truy cập thử nghiệm", text: $code)
+            if paired {
+                Label("Đã bật tự động gia hạn", systemImage: "checkmark.shield")
+                    .foregroundStyle(.green)
+            }
+            SecureField("Mã ghép nối thiết bị", text: $code)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("Lưu mã cho máy chủ này") {
-                guard settings.isConfiguredBackendEndpoint,
-                      let url = settings.normalizedBackendURL,
-                      let session = MobileSession(baseURL: url, token: code.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-                    feedback = "Kiểm tra địa chỉ HTTPS và mã thử nghiệm bắt đầu bằng tk_."
-                    return
-                }
-                if SessionKeychain.save(session) {
-                    code = ""
-                    feedback = "Đã lưu mã. Bấm kiểm tra kết nối để xác nhận."
-                } else {
-                    feedback = "Không lưu được mã. Kiểm tra quyền App Group của bản cài."
-                }
-            }
-            .disabled(code.isEmpty)
-            Button("Xóa mã đã lưu trên máy", role: .destructive) {
+                .disabled(pairing != nil)
+            Button(pairing == nil ? "Ghép nối và bật tự gia hạn" : "Đang ghép nối…") { pair() }
+                .disabled(code.isEmpty || pairing != nil)
+            Button("Xóa phiên trên thiết bị", role: .destructive) {
                 code = ""
-                feedback = SessionKeychain.remove() ? "Đã xóa mã." : "Không xóa được mã trong Keychain."
+                if SessionKeychain.remove() {
+                    paired = false
+                    feedback = "Đã xóa phiên."
+                } else {
+                    feedback = "Không xóa được phiên trong Keychain."
+                }
             }
-            Text("Chỉ dùng mã thử nghiệm do quản trị viên cấp. Mã mới thay thế mã cũ trên thiết bị.")
+            .disabled(pairing != nil)
+            Text("Nhập mã một lần. Ứng dụng và bàn phím tự gia hạn khi dịch. Sau 90 ngày không gia hạn, bạn cần ghép nối lại.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if !feedback.isEmpty {
                 Text(feedback).font(.footnote)
             }
         }
-        .onDisappear { code = "" }
+        .onAppear {
+            if let url = settings.normalizedBackendURL, let stored = SessionKeychain.load() {
+                paired = stored.authorization(for: url) != nil && stored.refreshToken != nil
+            }
+        }
+        .onDisappear {
+            pairing?.cancel()
+            code = ""
+        }
     }
 }

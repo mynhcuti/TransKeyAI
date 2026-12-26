@@ -22,8 +22,8 @@ struct PrivacyView: View {
                     )
                     privacyRow(
                         icon: "key",
-                        title: "Mã truy cập thử nghiệm",
-                        detail: "Ứng dụng và bàn phím dùng chung một mã trong Keychain trên máy này. Mã chỉ gửi đến địa chỉ HTTPS đã lưu. Bạn có thể xóa mã trong Cài đặt → Cấu hình máy chủ."
+                        title: "Phiên dịch tự gia hạn",
+                        detail: "Ứng dụng và bàn phím dùng chung phiên trong Keychain trên máy này. Khi ghép nối hoặc gia hạn, thiết bị gửi mã, khóa công khai và chữ ký tới máy chủ HTTPS đã chọn. Khóa riêng và nội dung đang gõ không đi kèm yêu cầu gia hạn. Xóa phiên trong Cài đặt → Cấu hình máy chủ."
                     )
                     privacyRow(
                         icon: "key.slash",

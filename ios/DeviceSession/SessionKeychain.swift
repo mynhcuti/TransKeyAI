@@ -2,7 +2,15 @@ import Foundation
 import Security
 import TransKeyCore
 
-enum SessionKeychain {
+struct SessionKeychain: SessionStore {
+    func load() -> MobileSession? { Self.load() }
+
+    func replace(_ old: MobileSession, with updated: MobileSession) -> Bool {
+        guard Self.load() == old, let data = try? JSONEncoder().encode(updated) else { return false }
+        let changes: [String: Any] = [kSecValueData as String: data]
+        return SecItemUpdate(Self.query as CFDictionary, changes as CFDictionary) == errSecSuccess
+    }
+
     private static var query: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

@@ -392,7 +392,7 @@ final class KeyboardViewController: UIInputViewController {
         if isMock {
             client = MockTranslationClient()
         } else if let backendURL = settings.normalizedBackendURL {
-            client = TranslationAPIClient(baseURL: backendURL, session: apiSession, mobileSession: SessionKeychain.load())
+            client = RenewingTranslationClient(baseURL: backendURL, session: apiSession)
         } else {
             _ = translationMachine.failTranslation(requestID: requestID, error: .invalidEndpointURL)
             renderUI()
