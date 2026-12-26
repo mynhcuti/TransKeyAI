@@ -97,6 +97,14 @@ describe("device renewal", () => {
     expect((await renew(app, stale)).statusCode).toBe(401);
   });
 
+  it("allows personal pairing after prolonged inactivity until revoked", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(start + 3650 * day);
+    const permanent = entry.split(":")[0] + ":never:renew";
+    expect((await renew(makeApp(permanent), proof(code))).statusCode).toBe(200);
+    expect((await renew(makeApp(""), proof(code))).statusCode).toBe(401);
+  });
+
   it("keeps legacy codes temporary and limits attempts before checking proof", async () => {
     const app = makeApp(entry, 1);
     expect((await renew(app, proof(code))).statusCode).toBe(401);

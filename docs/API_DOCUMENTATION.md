@@ -168,6 +168,8 @@ All error responses across all endpoints share one consistent envelope:
 4. In Cài đặt → Kết nối máy chủ dịch → Cấu hình máy chủ (Nâng cao), turn off Demo, set the final HTTPS base URL and pair before the 24-hour deadline. An existing unexpired code migrates on first live use. Both signed targets require the same App Group and the keyboard needs Full Access. A code can enroll multiple installations during its initial window. Use separate codes for independent revocation.
 5. Re-pair after losing the device key, revocation or 90 days without a successful renewal. Deleting the local entry alone does not revoke other devices.
 
+A personal code registered as `digest:never:renew` can pair again at any time until the operator removes its entry. Keep the original code private. Device session lifetimes are unchanged.
+
 ### POST /v1/session/refresh
 
 Only registered in bearer mode. Send an empty POST with Authorization Bearer containing a valid renewable pairing code or an r1 refresh credential. No source text, cookies or provider requests. Required headers are X-Device-Key (standard padded Base64 raw Ed25519 public key), X-Device-Stamp (Unix seconds, a dot and a fresh UUID) and X-Device-Signature (standard padded Base64 signature of the UTF-8 string below, using LF separators and no final newline).
