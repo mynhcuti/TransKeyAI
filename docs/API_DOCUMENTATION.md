@@ -163,10 +163,24 @@ All error responses across all endpoints share one consistent envelope:
 ## Private mobile sessions
 
 1. Deploy the updated backend with AUTH_MODE=bearer over HTTPS. Keep BACKEND_API_SECRET private on the server. The existing server credential remains valid.
-2. From backend/ run **node scripts/issue-session.mjs** once per tester on a trusted interactive terminal. The code expires 24 hours after issuance. Avoid screen sharing, logging or committing terminal output.
-3. Set **MOBILE_SESSIONS** in your hosting dashboard to the printed digest:expiry entry. Append multiple entries with commas and no spaces (8192 characters maximum). Restart the service to load changes. To revoke access, remove the entry and restart. Malformed entries prevent startup.
-4. Deliver only the tk_ code privately. In the app open Cài đặt → Kết nối máy chủ dịch → Cấu hình máy chủ (Nâng cao). Turn off demo mode, enter the final HTTPS base URL without /v1/translate, save the code and test the connection. The app rejects redirects. Both signed targets need the same provisioned App Group. Enable Full Access for live keyboard use.
-5. A 401 can mean a missing, expired or invalid credential. Issue a fresh code to renew. Codes are transferable bearer credentials for controlled testing. They do not attest hardware identity. There is no automatic renewal or public registration.
+2. Run `node scripts/issue-session.mjs --renew` in backend/ for a renewable installation. Omit --renew to create a temporary v0.3.0 code. Keep both terminal output and the code private.
+3. Put the printed `digest:expiry:renew` entry in MOBILE_SESSIONS. An existing `digest:expiry` can opt in by appending `:renew` before the initial code expires. Separate entries with commas. Reload the service after changes. Keep the entry after the enrollment deadline. Removing it and reloading revokes all associated sessions. Rotating BACKEND_API_SECRET also invalidates issued tokens.
+4. In Cài đặt → Kết nối máy chủ dịch → Cấu hình máy chủ (Nâng cao), turn off Demo, set the final HTTPS base URL and pair before the 24-hour deadline. An existing unexpired code migrates on first live use. Both signed targets require the same App Group and the keyboard needs Full Access. A code can enroll multiple installations during its initial window. Use separate codes for independent revocation.
+5. Re-pair after losing the device key, revocation or 90 days without a successful renewal. Deleting the local entry alone does not revoke other devices.
+
+### POST /v1/session/refresh
+
+Only registered in bearer mode. Send an empty POST with Authorization Bearer containing a valid renewable pairing code or an r1 refresh credential. No source text, cookies or provider requests. Required headers are X-Device-Key (standard padded Base64 raw Ed25519 public key), X-Device-Stamp (Unix seconds, a dot and a fresh UUID) and X-Device-Signature (standard padded Base64 signature of the UTF-8 string below, using LF separators and no final newline).
+
+```text
+TransKeyAI.refresh.v1
+<stamp>
+<credential without Bearer prefix>
+```
+
+Returns access_token (a1, for translations), expires_in (86400 seconds), refresh_token (r1, bound to the device key), refresh_expires_in (7776000 seconds). All tokens are opaque to clients. The client renews on demand. The backend returns 401 for invalid proofs or credentials and 429 for rate limiting. Allow five minutes of clock skew. No background polling.
+
+The server signs tokens using a domain-separated key derived from the server secret. Access tokens are bearer credentials. Device key possession is required to renew. There is no hardware attestation. Earlier refresh credentials remain valid with the same private key until their own expiry or revocation. This supports retries after a lost response. Replay protection for individual proofs is in-memory per process and resets on restart. Revocation persists through the Render configuration. Do not restore removed entries.
 
 ## Translation evaluation
 

@@ -1,3 +1,4 @@
+import { MobileRenewal } from "./mobile-renewal.js";
 import crypto from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import type { preHandlerHookHandler } from "fastify";
@@ -37,10 +38,12 @@ export class DisabledAuthenticator implements RequestAuthenticator {
  */
 export class BearerTokenAuthenticator implements RequestAuthenticator {
   public readonly mode = "bearer";
+  readonly renewal: MobileRenewal;
   private readonly expectedDigest: Buffer;
 
   constructor(secret: string, private readonly sessions: AppConfig["MOBILE_SESSIONS"] = []) {
     this.expectedDigest = sha256(secret);
+    this.renewal = new MobileRenewal(secret, sessions);
   }
 
   public authenticate(headers: IncomingHttpHeaders): AuthOutcome {
@@ -68,7 +71,7 @@ export class BearerTokenAuthenticator implements RequestAuthenticator {
     const mobile = /^tk_[A-Za-z0-9_-]{43}$/.test(match[1]) && this.sessions.some(
       session => session.expiresAt > Date.now() && crypto.timingSafeEqual(session.digest, candidateDigest)
     );
-    if (!mobile && !crypto.timingSafeEqual(this.expectedDigest, candidateDigest)) {
+    if (!mobile && !this.renewal.allowsAccess(match[1]) && !crypto.timingSafeEqual(this.expectedDigest, candidateDigest)) {
       return {
         authenticated: false,
         code: "INVALID_AUTHENTICATION",

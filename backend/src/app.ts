@@ -6,6 +6,7 @@ import { registerHealthRoutes } from "./modules/health/health.routes.js";
 import { registerTranslationRoutes } from "./modules/translation/translation.routes.js";
 import { TranslationService } from "./modules/translation/translation.service.js";
 import {
+  BearerTokenAuthenticator,
   createAuthenticator,
   createAuthPreHandler,
   type RequestAuthenticator,
@@ -67,11 +68,18 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     isMock: translationService.isMock,
   });
 
+  const rateLimitHook = createRateLimitPreHandler(rateLimiter, config.TRUST_PROXY);
+  if (authenticator instanceof BearerTokenAuthenticator) {
+    app.post("/v1/session/refresh", { preHandler: rateLimitHook }, async request =>
+      authenticator.renewal.exchange(request.headers)
+    );
+  }
+
   registerTranslationRoutes(app, {
     translationService,
     maxInputLength: config.TRANSLATION_MAX_INPUT_LENGTH,
     authHook: createAuthPreHandler(authenticator),
-    rateLimitHook: createRateLimitPreHandler(rateLimiter, config.TRUST_PROXY),
+    rateLimitHook,
   });
 
   return app;

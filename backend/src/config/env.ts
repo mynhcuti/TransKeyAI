@@ -60,13 +60,14 @@ const EnvSchema = z.object({
   MOBILE_SESSIONS: z.string().trim().max(8192).default("").transform((raw, ctx) => {
     if (!raw) return [];
     const entries = raw.split(",");
-    if (entries.some(entry => !/^[a-f0-9]{64}:[1-9]\d{9}$/.test(entry))) {
-      ctx.addIssue({ code: "custom", message: "Expected digest:expiry entries" });
+    if (entries.some(entry => !/^[a-f0-9]{64}:[1-9]\d{9}(:renew)?$/.test(entry))) {
+      ctx.addIssue({ code: "custom", message: "Expected digest:expiry or digest:expiry:renew entries" });
       return z.NEVER;
     }
     return entries.map(entry => ({
       digest: Buffer.from(entry.slice(0, 64), "hex"),
-      expiresAt: Number(entry.slice(65)) * 1000,
+      expiresAt: Number(entry.slice(65, 75)) * 1000,
+      renewable: entry.endsWith(":renew"),
     }));
   }),
   BACKEND_API_SECRET: z.string().optional().default(""),
