@@ -42,7 +42,7 @@ Defined declaratively in [ios/project.yml](../ios/project.yml):
 Push this repository to GitHub. The included workflow [.github/workflows/ios-build.yml](../.github/workflows/ios-build.yml) automatically runs on `macos-15`:
 
 1. Runs `swift test` in `ios/` to execute all `TransKeyCoreTests` unit tests.
-2. Installs `xcodegen` and generates `ios/TransKeyAI.xcodeproj`.
+2. Downloads XcodeGen 2.49.1 from its official GitHub release, verifies the archive SHA-256 and generates `ios/TransKeyAI.xcodeproj`.
 3. Compiles and tests `TransKeyAI` + `TransKeyKeyboard` on iOS Simulator via `xcodebuild test`.
 4. When triggered manually via **Actions → iOS macOS Build & Test → Run workflow** with `package_unsigned_ipa = true`:
    - Compiles a Release `iphoneos` build with `TransKeyKeyboard.appex` embedded.

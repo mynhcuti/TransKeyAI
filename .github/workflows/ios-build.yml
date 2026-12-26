@@ -91,10 +91,17 @@ jobs:
         working-directory: ios
         run: swift test --verbose
 
-      - name: Install XcodeGen and report version
+      - name: Install verified XcodeGen release
+        timeout-minutes: 4
+        working-directory: ${{ runner.temp }}
         run: |
-          brew install xcodegen
-          xcodegen --version
+          curl --fail --location --silent --show-error --retry 2 --max-time 60 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          chmod +x xcodegen/bin/xcodegen
+          ./xcodegen/bin/xcodegen --version
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Generate TransKeyAI.xcodeproj and verify targets
         working-directory: ios
